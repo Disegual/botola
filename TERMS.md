@@ -1,29 +1,28 @@
 # Terms of Use — BoToLa
 
-Ultimo aggiornamento: 2026-12-16.
+Last updated: 2026-12-18.
 
-BoToLa è un'app Devvit di moderazione per r/VintedItalia,
-installata e configurata dai moderatori della community. Usando la
-community accetti che l'app possa, secondo la configurazione scelta dai
-moderatori:
+BoToLa is a Devvit moderation app for r/VintedItalia, installed and
+configured by the community moderators. By using the community, you
+accept that the app may, according to the configuration chosen by the
+moderators:
 
-- registrare eventi di moderazione (post, commenti, report, azioni del
-  modlog, modmail) e inviare notifiche ai moderatori, anche su canali
-  Discord da loro configurati;
-- eseguire azioni di moderazione configurate dai moderatori, come lock di
-  contenuti rimossi, ordinamento suggerito dei commenti, archiviazione di
-  thread pinnati scaduti e azioni manuali avviate dai moderatori;
-- conservare temporaneamente in Redis (storage dell'app su Reddit)
-  snapshot limitati di contenuti pubblici per finalità di moderazione,
-  con scadenza automatica e rimozione alla cancellazione da parte
-  dell'autore.
+- record moderation events (posts, comments, reports, mod log actions,
+  modmail) and send notifications to the moderators, including to
+  Discord channels configured by them;
+- perform moderation actions configured by the moderators, such as
+  locking removed content, setting the suggested comment sort, archiving
+  expired pinned threads, and manual actions started by the moderators;
+- temporarily store limited snapshots of public content in Redis (the
+  app's storage on Reddit) for moderation purposes, with automatic
+  expiry and removal when the author deletes the content.
 
-L'app effettua richieste HTTP in uscita **solo verso discord.com**, per
-consegnare notifiche ai webhook Discord configurati dai moderatori.
-Nessun altro servizio esterno viene contattato.
+The app makes outgoing HTTP requests **only to discord.com**, to deliver
+notifications to Discord webhooks configured by the moderators. No other
+external service is contacted.
 
-L'app è fornita "così com'è", senza garanzie. Le decisioni di moderazione
-restano dei moderatori di r/VintedItalia: per appelli e chiarimenti usa la
-modmail della community.
+The app is provided "as is", without warranties. Moderation decisions
+remain those of the r/VintedItalia moderators: for appeals and questions,
+use the community modmail.
 
-L'uso dell'app è soggetto alle regole di Reddit e ai Devvit Rules.
+Use of the app is subject to Reddit's rules and the Devvit Rules.

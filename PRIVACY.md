@@ -1,45 +1,46 @@
 # Privacy Policy — BoToLa
 
-Ultimo aggiornamento: 2026-12-16.
+Last updated: 2026-12-18.
 
-BoToLa è un'app Devvit di moderazione per r/VintedItalia. Questa
-policy descrive quali dati tratta e perché.
+BoToLa is a Devvit moderation app for r/VintedItalia. This policy
+describes what data it processes and why.
 
-## Dati trattati
+## Data processed
 
-- **Contenuti pubblici della community**: post e commenti (autore, titolo,
-  testo troncato, permalink, date) ricevuti dai trigger Devvit, salvati in
-  uno snapshot temporaneo in Redis (storage dell'app su Reddit) per feed
-  modifiche e notifiche ai moderatori su azioni degli Admin Reddit.
-  Conservazione default 30 giorni; contenuti rimossi dai moderatori/Admin
-  massimo 7 giorni e solo per notifiche ai moderatori; **cancellazione da
-  parte dell'autore = rimozione immediata dalla cache**.
-- **Eventi di moderazione**: report (motivo), azioni del modlog, eventi
-  modmail (oggetto e anteprima), usati per notifiche ai moderatori.
-- **Stato operativo**: chiavi di idempotenza, log shadow delle azioni che
-  il bot avrebbe eseguito, stato di salute, coda notifiche Discord,
-  conteggi aggregati (es. azioni Admin per utente), lista moderatori
-  cachata. Tutto in Redis dell'app, con scadenze dove applicabile.
-- **Configurazione dei moderatori**: settings dell'app, inclusi webhook
-  Discord inseriti dai moderatori. Le settings subreddit Devvit non sono
-  segrete: sono visibili a chi ha accesso alla pagina settings dell'app.
+- **Public community content**: posts and comments (author, title,
+  truncated text, permalink, dates) received from Devvit triggers and
+  stored in a temporary snapshot in Redis (the app's storage on Reddit)
+  for edit notifications and moderator alerts about Reddit Admin actions.
+  Default retention is 30 days; content removed by moderators or Admins
+  is kept for a maximum of 7 days and only for moderator notifications;
+  **deletion by the author means immediate removal from the cache**.
+- **Moderation events**: reports (reason), mod log actions, and modmail
+  events (subject and preview), used for moderator notifications.
+- **Operational state**: idempotency keys, the shadow log of actions the
+  bot would have taken, health state, the Discord notification queue,
+  aggregate counts (for example, Admin actions per user), and a cached
+  moderator list. All stored in the app's Redis, with expiry where
+  applicable.
+- **Moderator configuration**: app settings, including Discord webhooks
+  entered by the moderators. Devvit subreddit settings are not secret:
+  they are visible to anyone who can access the app settings page.
 
-## Condivisione
+## Sharing
 
-L'unico invio esterno è verso **discord.com**: notifiche di moderazione
-ai webhook Discord configurati dai moderatori (possono includere autore,
-titolo, anteprima del testo e link Reddit). Nessun dato viene venduto,
-usato per pubblicità o inviato ad altri servizi. Nessun tracciamento
-degli utenti fuori dalla community.
+The only external delivery is to **discord.com**: moderation
+notifications to Discord webhooks configured by the moderators (they may
+include the author, title, a text preview, and a Reddit link). No data
+is sold, used for advertising, or sent to other services. There is no
+tracking of users outside the community.
 
-## Conservazione e cancellazione
+## Retention and deletion
 
-Gli snapshot scadono automaticamente (TTL configurabili dai moderatori).
-La cancellazione di un contenuto da parte dell'autore rimuove subito lo
-snapshot corrispondente. Disinstallando l'app, i dati in Redis
-dell'installazione non sono più accessibili al bot.
+Snapshots expire automatically (TTLs are configurable by the moderators).
+Deletion of content by its author immediately removes the corresponding
+snapshot. When the app is uninstalled, the installation's Redis data is
+no longer accessible to the bot.
 
-## Contatti
+## Contact
 
-Per domande su questa policy o sulle azioni di moderazione, contatta i
-moderatori di r/VintedItalia via modmail.
+For questions about this policy or about moderation actions, contact the
+r/VintedItalia moderators via modmail.
