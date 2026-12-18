@@ -132,7 +132,7 @@ export async function notifyDiscord(
     await postWebhook(webhook, payload);
     return 'sent';
   } catch (error) {
-    console.error('[botola][discord] invio fallito, accodo', error);
+    console.error('[botolabot][discord] invio fallito, accodo', error);
     await enqueue({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
       webhook,

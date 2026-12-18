@@ -1,8 +1,8 @@
 # BoToLa — bot unico per r/VintedItalia
 
 Un'unica app Devvit Web che assorbe, a fasi, le app di moderazione oggi
-installate su r/VintedItalia. Nome: **BoToLa** (slug Devvit `botola`,
-perché gli slug app sono in minuscolo).
+installate su r/VintedItalia. Nome: **BoToLa** (slug Devvit `botolabot`:
+`botola` era già preso; il repo GitHub resta Disegual/botola).
 
 **Stato: v1 pronta per la pubblicazione unlisted, non installata su r/VintedItalia.**
 Tutti i moduli partono OFF: l'installazione e l'attivazione in shadow/live
@@ -234,7 +234,8 @@ moderatore pieni e attivazione graduale dei moduli in shadow.
 
 ### Unreleased
 
-- Nome: **BoToLa** (slug `botola`).
+- Nome: **BoToLa** (slug Devvit `botolabot`, scelto perché `botola` era
+  già preso; repo GitHub Disegual/botola).
 - v1: dispatcher trigger con ordine moduli definito, modalità
   off/shadow/live per modulo con interruttore core, idempotenza Redis,
   coda Discord unica (8 feed), Admin Tattler core con Protect Mod

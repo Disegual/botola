@@ -142,7 +142,7 @@ const server = createServer(async (req, res) => {
   try {
     requestContext = { ...context };
   } catch (error) {
-    console.error('[botola] No Devvit context at request start', error);
+    console.error('[botolabot] No Devvit context at request start', error);
   }
   const respond: Respond = async (status, body) => {
     if (requestContext) {
@@ -172,7 +172,7 @@ const server = createServer(async (req, res) => {
     if (pathname === '/internal/triggers/on-app-install') {
       const input = await readJson<OnAppInstallRequest>(req);
       console.log(
-        `[botola] Installato in r/${input.subreddit?.name ?? 'unknown'} — tutti i moduli OFF di default`
+        `[botolabot] Installato in r/${input.subreddit?.name ?? 'unknown'} — tutti i moduli OFF di default`
       );
       await respond(200, {} satisfies TriggerResponse);
       return;
@@ -180,7 +180,7 @@ const server = createServer(async (req, res) => {
     if (pathname === '/internal/triggers/on-app-upgrade') {
       const input = await readJson<OnAppUpgradeRequest>(req);
       console.log(
-        `[botola] Aggiornato in r/${input.subreddit?.name ?? 'unknown'}`
+        `[botolabot] Aggiornato in r/${input.subreddit?.name ?? 'unknown'}`
       );
       await respond(200, {} satisfies TriggerResponse);
       return;
@@ -287,7 +287,7 @@ const server = createServer(async (req, res) => {
         await respond(404, { error: 'Not found' });
     }
   } catch (error) {
-    console.error('[botola] Request failed', error);
+    console.error('[botolabot] Request failed', error);
     if (!res.headersSent) {
       await respond(500, { error: 'Internal server error' });
     } else {

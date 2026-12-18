@@ -13,7 +13,7 @@ export async function loadSettings(): Promise<BotSettings> {
   try {
     return parseSettings(await settings.getAll());
   } catch (error) {
-    console.error('[botola] settings.getAll failed, uso i default OFF', error);
+    console.error('[botolabot] settings.getAll failed, uso i default OFF', error);
     return parseSettings({});
   }
 }
@@ -71,7 +71,7 @@ export async function recordShadow(
 ): Promise<void> {
   const full: ShadowEntry = { at: new Date().toISOString(), ...entry };
   console.log(
-    `[botola][shadow][${entry.module}] ${entry.action} ${entry.targetId ?? ''} — ${entry.detail}`
+    `[botolabot][shadow][${entry.module}] ${entry.action} ${entry.targetId ?? ''} — ${entry.detail}`
   );
   try {
     const raw = await redis.get(SHADOW_KEY);
@@ -82,7 +82,7 @@ export async function recordShadow(
       JSON.stringify(entries.slice(0, bot.shadowLogMaxEntries))
     );
   } catch (error) {
-    console.error('[botola] shadow log write failed', error);
+    console.error('[botolabot] shadow log write failed', error);
   }
 }
 
@@ -102,7 +102,7 @@ export async function recordHealth(patch: Partial<HealthState>): Promise<void> {
     const current: HealthState = raw ? (JSON.parse(raw) as HealthState) : {};
     await redis.set(HEALTH_KEY, JSON.stringify({ ...current, ...patch }));
   } catch (error) {
-    console.error('[botola] health write failed', error);
+    console.error('[botolabot] health write failed', error);
   }
 }
 
@@ -120,7 +120,7 @@ export function errorText(error: unknown): string {
 }
 
 export async function recordError(scope: string, error: unknown): Promise<void> {
-  console.error(`[botola][${scope}]`, error);
+  console.error(`[botolabot][${scope}]`, error);
   await recordHealth({
     lastError: `${scope}: ${errorText(error)}`.slice(0, 500),
     lastErrorAt: new Date().toISOString(),
@@ -227,7 +227,7 @@ export async function moderatorNames(): Promise<Set<string>> {
     });
     return new Set(names);
   } catch (error) {
-    console.error('[botola] moderator list fetch failed', error);
+    console.error('[botolabot] moderator list fetch failed', error);
     return new Set();
   }
 }

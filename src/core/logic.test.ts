@@ -210,7 +210,7 @@ test('sticky archiver: lock a unpin, unlock a re-pin, mai a freddo', () => {
 
 test('admin tattler: rilevamento admin vs mod/bot/automod', () => {
   const mods = new Set(['mod1', 'altromod']);
-  const base = { moderatorNames: mods, appSlug: 'botola' };
+  const base = { moderatorNames: mods, appSlug: 'botolabot' };
   assert.equal(
     isAdminAction({ ...base, action: 'removelink', moderatorName: 'adminreddit' }).isAdmin,
     true
@@ -224,7 +224,7 @@ test('admin tattler: rilevamento admin vs mod/bot/automod', () => {
     false
   );
   assert.equal(
-    isAdminAction({ ...base, action: 'removelink', moderatorName: 'botola' }).isAdmin,
+    isAdminAction({ ...base, action: 'removelink', moderatorName: 'botolabot' }).isAdmin,
     false
   );
   assert.equal(
@@ -233,7 +233,7 @@ test('admin tattler: rilevamento admin vs mod/bot/automod', () => {
   );
   // Senza lista mod: niente falsi positivi.
   assert.equal(
-    isAdminAction({ action: 'removelink', moderatorName: 'chiunque', moderatorNames: new Set(), appSlug: 'botola' }).isAdmin,
+    isAdminAction({ action: 'removelink', moderatorName: 'chiunque', moderatorNames: new Set(), appSlug: 'botolabot' }).isAdmin,
     false
   );
 });

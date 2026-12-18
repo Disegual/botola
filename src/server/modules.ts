@@ -954,7 +954,7 @@ export async function runMaintenance(bot: BotSettings): Promise<void> {
     const result = await flushDiscordQueue();
     if (result.sent > 0 || result.dropped > 0) {
       console.log(
-        `[botola] coda Discord: inviati ${result.sent}, abbandonati ${result.dropped}, pendenti ${result.pending}`
+        `[botolabot] coda Discord: inviati ${result.sent}, abbandonati ${result.dropped}, pendenti ${result.pending}`
       );
     }
   }
