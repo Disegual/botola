@@ -1,0 +1,799 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "botola",
+  "permissions": {
+    "http": {
+      "domains": [
+        "discord.com"
+      ],
+      "enable": true
+    },
+    "reddit": {
+      "enable": true,
+      "scope": "moderator"
+    },
+    "redis": true
+  },
+  "server": {
+    "dir": "dist/server",
+    "entry": "index.cjs"
+  },
+  "scripts": {
+    "build": "npm run build",
+    "dev": "npm run build:watch"
+  },
+  "triggers": {
+    "onAppInstall": "/internal/triggers/on-app-install",
+    "onAppUpgrade": "/internal/triggers/on-app-upgrade",
+    "onPostCreate": "/internal/triggers/on-post-create",
+    "onPostUpdate": "/internal/triggers/on-post-update",
+    "onPostDelete": "/internal/triggers/on-post-delete",
+    "onPostReport": "/internal/triggers/on-post-report",
+    "onCommentCreate": "/internal/triggers/on-comment-create",
+    "onCommentUpdate": "/internal/triggers/on-comment-update",
+    "onCommentDelete": "/internal/triggers/on-comment-delete",
+    "onCommentReport": "/internal/triggers/on-comment-report",
+    "onModAction": "/internal/triggers/on-mod-action",
+    "onModMail": "/internal/triggers/on-mod-mail",
+    "onAutomoderatorFilterPost": "/internal/triggers/on-automod-filter-post",
+    "onAutomoderatorFilterComment": "/internal/triggers/on-automod-filter-comment"
+  },
+  "menu": {
+    "items": [
+      {
+        "label": "Mop commenti…",
+        "description": "Rimuovi/locka in massa i commenti di questo post o sotto questo commento (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "post",
+          "comment"
+        ],
+        "endpoint": "/internal/menu/mop"
+      },
+      {
+        "label": "Voce dei mod / risposta ufficiale…",
+        "description": "Commento ufficiale del team con pin/lock/distinguish, senza rimuovere (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "post",
+          "comment"
+        ],
+        "endpoint": "/internal/menu/voice"
+      },
+      {
+        "label": "Rimuovi con motivo…",
+        "description": "Rimozione rapida con motivo, commento sticky e PM opzionale (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "post",
+          "comment"
+        ],
+        "endpoint": "/internal/menu/rapid-remover"
+      },
+      {
+        "label": "Bot health check",
+        "description": "Moduli attivi/shadow, ultimo trigger, ultimo errore (solo moderatori).",
+        "forUserType": "moderator",
+        "location": "subreddit",
+        "endpoint": "/internal/menu/health"
+      },
+      {
+        "label": "Shadow log",
+        "description": "Ultime azioni registrate in shadow mode (solo moderatori).",
+        "forUserType": "moderator",
+        "location": "subreddit",
+        "endpoint": "/internal/menu/shadow-log"
+      }
+    ]
+  },
+  "forms": {
+    "mopForm": "/internal/forms/mop",
+    "voiceForm": "/internal/forms/voice",
+    "rapidRemoverForm": "/internal/forms/rapid-remover"
+  },
+  "scheduler": {
+    "tasks": {
+      "stickyArchiver": {
+        "endpoint": "/internal/scheduler/sticky-archiver",
+        "cron": "17 * * * *"
+      },
+      "maintenance": {
+        "endpoint": "/internal/scheduler/maintenance",
+        "cron": "*/15 * * * *"
+      },
+      "mopBatch": {
+        "endpoint": "/internal/scheduler/mop-batch"
+      }
+    }
+  },
+  "settings": {
+    "subreddit": {
+      "core": {
+        "type": "group",
+        "label": "Core",
+        "fields": {
+          "coreMode": {
+            "type": "select",
+            "label": "Interruttore generale",
+            "helpText": "off = tutto fermo · shadow = nessun modulo può agire davvero (solo registrazione) · live = valgono le modalità dei singoli moduli. Health check e shadow log restano sempre consultabili dai mod.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "shadowLogMaxEntries": {
+            "type": "number",
+            "label": "Voci massime nello shadow log",
+            "defaultValue": 100
+          },
+          "contentCacheTtlDays": {
+            "type": "number",
+            "label": "Cache contenuti: giorni di conservazione",
+            "defaultValue": 30,
+            "helpText": "Snapshot leggero di post/commenti per feed modifiche e Admin Tattler. Cancellazione dell'autore = rimozione immediata dalla cache."
+          },
+          "removedCacheTtlDays": {
+            "type": "number",
+            "label": "Cache contenuti rimossi dai mod/admin: giorni",
+            "defaultValue": 7,
+            "helpText": "Solo per notifiche ai mod (testo originale dopo rimozione admin), poi scade."
+          }
+        }
+      },
+      "notificheDiscord": {
+        "type": "group",
+        "label": "Notifiche Discord",
+        "fields": {
+          "discordFeedsMode": {
+            "type": "select",
+            "label": "Feed Discord — modalità",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "webhookPublicNewPosts": {
+            "type": "string",
+            "label": "Webhook · Nuovi post pubblici",
+            "defaultValue": "",
+            "helpText": "Webhook Discord (https://discord.com/api/webhooks/…). Vuoto = feed spento. ATTENZIONE: le settings subreddit non sono segrete, chi accede a questa pagina vede i webhook."
+          },
+          "webhookRemovals": {
+            "type": "string",
+            "label": "Webhook · Rimozioni",
+            "defaultValue": "",
+            "helpText": "Webhook Discord (https://discord.com/api/webhooks/…). Vuoto = feed spento. ATTENZIONE: le settings subreddit non sono segrete, chi accede a questa pagina vede i webhook."
+          },
+          "webhookReports": {
+            "type": "string",
+            "label": "Webhook · Report",
+            "defaultValue": "",
+            "helpText": "Webhook Discord (https://discord.com/api/webhooks/…). Vuoto = feed spento. ATTENZIONE: le settings subreddit non sono segrete, chi accede a questa pagina vede i webhook."
+          },
+          "webhookEdits": {
+            "type": "string",
+            "label": "Webhook · Modifiche",
+            "defaultValue": "",
+            "helpText": "Webhook Discord (https://discord.com/api/webhooks/…). Vuoto = feed spento. ATTENZIONE: le settings subreddit non sono segrete, chi accede a questa pagina vede i webhook."
+          },
+          "webhookModLog": {
+            "type": "string",
+            "label": "Webhook · ModLog",
+            "defaultValue": "",
+            "helpText": "Webhook Discord (https://discord.com/api/webhooks/…). Vuoto = feed spento. ATTENZIONE: le settings subreddit non sono segrete, chi accede a questa pagina vede i webhook."
+          },
+          "webhookModActivity": {
+            "type": "string",
+            "label": "Webhook · Attività mod",
+            "defaultValue": "",
+            "helpText": "Webhook Discord (https://discord.com/api/webhooks/…). Vuoto = feed spento. ATTENZIONE: le settings subreddit non sono segrete, chi accede a questa pagina vede i webhook."
+          },
+          "webhookAbuse": {
+            "type": "string",
+            "label": "Webhook · Possibili abusi mod",
+            "defaultValue": "",
+            "helpText": "Webhook Discord (https://discord.com/api/webhooks/…). Vuoto = feed spento. ATTENZIONE: le settings subreddit non sono segrete, chi accede a questa pagina vede i webhook."
+          },
+          "webhookModmail": {
+            "type": "string",
+            "label": "Webhook · Modmail",
+            "defaultValue": "",
+            "helpText": "Webhook Discord (https://discord.com/api/webhooks/…). Vuoto = feed spento. ATTENZIONE: le settings subreddit non sono segrete, chi accede a questa pagina vede i webhook."
+          },
+          "discordPingText": {
+            "type": "string",
+            "label": "Ping Discord (opzionale)",
+            "defaultValue": "",
+            "helpText": "Vuoto = nessun ping (default). Es. <@&ID_RUOLO> per pingare un ruolo a ogni notifica."
+          },
+          "discordIncludeBody": {
+            "type": "boolean",
+            "label": "Includi anteprima testo negli embed",
+            "defaultValue": true
+          },
+          "discordBodyMaxChars": {
+            "type": "number",
+            "label": "Anteprima testo: caratteri massimi",
+            "defaultValue": 500
+          },
+          "adminTattlerMode": {
+            "type": "select",
+            "label": "Admin Tattler — modalità",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "adminTattlerModmail": {
+            "type": "boolean",
+            "label": "Admin Tattler · notifica in modmail",
+            "defaultValue": true
+          },
+          "adminTattlerDiscord": {
+            "type": "boolean",
+            "label": "Admin Tattler · notifica Discord",
+            "defaultValue": true
+          },
+          "webhookAdminTattler": {
+            "type": "string",
+            "label": "Admin Tattler · webhook dedicato (opzionale)",
+            "defaultValue": "",
+            "helpText": "Se vuoto usa il webhook ModLog, poi quello Abusi."
+          },
+          "adminTattlerAddModNote": {
+            "type": "boolean",
+            "label": "Admin Tattler · aggiungi mod note all'utente",
+            "defaultValue": true
+          },
+          "adminTattlerProtectModRemovals": {
+            "type": "boolean",
+            "label": "Admin Tattler · Protect Mod Removals",
+            "defaultValue": true,
+            "helpText": "Se un Admin riapprova un contenuto rimosso dai mod, il bot lo ri-rimuove."
+          },
+          "adminTattlerProtectWindowDays": {
+            "type": "number",
+            "label": "Protect Mod Removals · finestra (giorni)",
+            "defaultValue": 30
+          },
+          "adminTattlerReadLogs": {
+            "type": "boolean",
+            "label": "Admin Tattler · Read logs (predisposto, v1 non usato)",
+            "defaultValue": false
+          }
+        }
+      },
+      "azioniMod": {
+        "type": "group",
+        "label": "Azioni mod manuali",
+        "fields": {
+          "manualActionsMode": {
+            "type": "select",
+            "label": "Azioni manuali — modalità",
+            "helpText": "Vale per Comment Mop, Voce dei mod e Rapid Remover. In shadow il form conferma ma registra soltanto.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "mopDefaultRemove": {
+            "type": "boolean",
+            "label": "Comment Mop · rimuovi (default form)",
+            "defaultValue": true
+          },
+          "mopDefaultLock": {
+            "type": "boolean",
+            "label": "Comment Mop · lock (default form)",
+            "defaultValue": true
+          },
+          "mopSkipDistinguished": {
+            "type": "boolean",
+            "label": "Comment Mop · salta commenti distinguished",
+            "defaultValue": true
+          },
+          "mopSkipAlreadyActioned": {
+            "type": "boolean",
+            "label": "Comment Mop · salta già rimossi+lockati",
+            "defaultValue": true
+          },
+          "mopMaxComments": {
+            "type": "number",
+            "label": "Comment Mop · limite commenti per esecuzione",
+            "defaultValue": 200,
+            "helpText": "Oltre il limite il lavoro continua a lotti via scheduler, con report finale in modmail."
+          },
+          "voiceDefaultPin": {
+            "type": "boolean",
+            "label": "Voce dei mod · pin commento ufficiale (default)",
+            "defaultValue": true
+          },
+          "voiceDefaultLock": {
+            "type": "boolean",
+            "label": "Voce dei mod · lock commento ufficiale (default)",
+            "defaultValue": true
+          },
+          "voiceDefaultDistinguish": {
+            "type": "boolean",
+            "label": "Voce dei mod · distinguish (default)",
+            "defaultValue": true
+          },
+          "rapidRemoverHeader": {
+            "type": "paragraph",
+            "label": "Rapid Remover · header messaggio rimozione",
+            "defaultValue": "Ciao {{author}}, grazie per aver partecipato a r/{{subreddit}}. Il tuo {{kind}} è stato rimosso per questo motivo:",
+            "helpText": "Testo esatto attuale (recuperato 2026-12-16). Placeholder: {{author}} {{subreddit}} {{kind}} (anche {author} ecc.)."
+          },
+          "rapidRemoverFooter": {
+            "type": "paragraph",
+            "label": "Rapid Remover · footer messaggio rimozione",
+            "defaultValue": "Ti consigliamo di **leggere le [regole](https://www.reddit.com/r/VintedItalia/wiki/rules/)** per evitare violazioni future. Se hai dubbi o ritieni che la rimozione sia avvenuta per errore, **contattaci via [modmail](https://www.reddit.com/message/compose?to=r/VintedItalia)**. ^(Questo messaggio è stato generato automaticamente da un bot)",
+            "helpText": "Testo esatto attuale senza il \"^\" finale in più del FooterExisting (probabile typo, non replicato)."
+          },
+          "rapidRemoverStickyComment": {
+            "type": "boolean",
+            "label": "Rapid Remover · commento sticky bloccato col motivo",
+            "defaultValue": true
+          },
+          "rapidRemoverPmDefault": {
+            "type": "boolean",
+            "label": "Rapid Remover · invia anche PM/modmail all'autore (default)",
+            "defaultValue": false
+          },
+          "rapidRemoverLockRemoved": {
+            "type": "boolean",
+            "label": "Rapid Remover · lock post rimosso (lockRemoved)",
+            "defaultValue": true,
+            "helpText": "Come app attuale: ON. Il modulo azioni manuali resta OFF di default."
+          },
+          "rapidRemoverLockRemovedComments": {
+            "type": "boolean",
+            "label": "Rapid Remover · lock commento rimosso (lockRemovedComments)",
+            "defaultValue": true,
+            "helpText": "Come app attuale: ON. Il commento sticky col motivo viene comunque lockato."
+          },
+          "rapidRemoverUseExistingRemovalReasons": {
+            "type": "boolean",
+            "label": "Rapid Remover · usa motivi nativi del subreddit",
+            "defaultValue": true,
+            "helpText": "Come app attuale (useExistingRemovalReasons ON, motivi app vuoti): il form propone i saved removal reasons nativi via API Devvit getRemovalReasons()."
+          },
+          "rapidRemoverRemovalReasonFallback": {
+            "type": "string",
+            "label": "Rapid Remover · motivo fallback",
+            "defaultValue": "Nessuno",
+            "helpText": "Usato se il mod non sceglie un motivo nativo né scrive testo libero (fallback attuale: \"Nessuno\"). Messaggio come commento sticky."
+          }
+        }
+      },
+      "contenuti": {
+        "type": "group",
+        "label": "Contenuti",
+        "fields": {
+          "lockRemovedMode": {
+            "type": "select",
+            "label": "Lock Removed Posts — modalità",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "lockRemovedReadLogs": {
+            "type": "boolean",
+            "label": "Lock Removed · leggi modlog (onModAction)",
+            "defaultValue": true
+          },
+          "lockRemovedPosts": {
+            "type": "boolean",
+            "label": "Lock Removed · lock post rimossi/spam",
+            "defaultValue": true
+          },
+          "lockDeletedPosts": {
+            "type": "boolean",
+            "label": "Lock Removed · lock post cancellati",
+            "defaultValue": true
+          },
+          "unlockApprovedPosts": {
+            "type": "boolean",
+            "label": "Lock Removed · unlock se approvato",
+            "defaultValue": true
+          },
+          "lockRemovedComments": {
+            "type": "boolean",
+            "label": "Lock Removed · lock commenti rimossi",
+            "defaultValue": true,
+            "helpText": "Il payload Devvit non espone il motivo di rimozione del commento: il lock avviene per ogni rimozione mod/admin."
+          },
+          "commentSortMode": {
+            "type": "select",
+            "label": "Comment Sort — modalità",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "commentSortValue": {
+            "type": "select",
+            "label": "Comment Sort · ordinamento suggerito nuovi post",
+            "helpText": "Default Q&A (Live) su tutti i nuovi post, come l'app attuale (non configurabile). Qui resta configurabile.",
+            "options": [
+              {
+                "label": "Nuovi (NEW)",
+                "value": "NEW"
+              },
+              {
+                "label": "Migliori (CONFIDENCE)",
+                "value": "CONFIDENCE"
+              },
+              {
+                "label": "Top (TOP)",
+                "value": "TOP"
+              },
+              {
+                "label": "Q&A (Live) (QA)",
+                "value": "QA"
+              },
+              {
+                "label": "Controversi (CONTROVERSIAL)",
+                "value": "CONTROVERSIAL"
+              },
+              {
+                "label": "Vecchi (OLD)",
+                "value": "OLD"
+              },
+              {
+                "label": "Casuale (RANDOM)",
+                "value": "RANDOM"
+              },
+              {
+                "label": "Live (LIVE)",
+                "value": "LIVE"
+              },
+              {
+                "label": "Nessuno (BLANK)",
+                "value": "BLANK"
+              }
+            ],
+            "defaultValue": "QA"
+          },
+          "commentSortFlairFilter": {
+            "type": "string",
+            "label": "Comment Sort · solo post con flair contenente",
+            "defaultValue": "",
+            "helpText": "Vuoto = tutti i nuovi post."
+          },
+          "stickyArchiverMode": {
+            "type": "select",
+            "label": "Pinned Thread Archiver — modalità",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "stickyFlairText": {
+            "type": "string",
+            "label": "Archiver · flairText (match esatto, separati da virgola)",
+            "defaultValue": "MegaThread, Megathread, megathread, MEGATHREAD",
+            "helpText": "Valori attuali recuperati 2026-12-16. Match esatto sul testo flair."
+          },
+          "stickyTitleKeywords": {
+            "type": "string",
+            "label": "Archiver · titleKeywords (separati da virgola)",
+            "defaultValue": "[MegaThread]",
+            "helpText": "Valore attuale recuperato 2026-12-16. Match come sottostringa del titolo."
+          },
+          "stickyArchiveAllPinnedThreads": {
+            "type": "boolean",
+            "label": "Archiver · archivia tutti i thread pinnati",
+            "defaultValue": false,
+            "helpText": "Come app attuale: OFF (solo flair/titolo corrispondenti)."
+          },
+          "stickyUnlockWhenPinned": {
+            "type": "boolean",
+            "label": "Archiver · sblocca se torna pinnato (unlockWhenPinned)",
+            "defaultValue": true,
+            "helpText": "Come app attuale: ON."
+          },
+          "stickyMaxAgeDays": {
+            "type": "number",
+            "label": "Archiver · età massima (giorni, opzione aggiuntiva)",
+            "defaultValue": 0,
+            "helpText": "0 = disattivata (default). L'app attuale NON archivia a età: blocca i thread corrispondenti quando non sono più pinnati."
+          },
+          "stickyLockOnArchive": {
+            "type": "boolean",
+            "label": "Archiver · lock all'archiviazione (enableArchiving)",
+            "defaultValue": true
+          },
+          "stickyUnstickyOnArchive": {
+            "type": "boolean",
+            "label": "Archiver · rimuovi pin/highlight all'archiviazione",
+            "defaultValue": false,
+            "helpText": "Default OFF come semantica attuale: l'archiver reagisce allo sblocco pin, non lo forza. Utile solo con età massima/highlight."
+          }
+        }
+      },
+      "modqueueModmail": {
+        "type": "group",
+        "label": "Modqueue e modmail",
+        "fields": {
+          "reportsPrioritizerMode": {
+            "type": "select",
+            "label": "Reports Prioritizer — modalità",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "reportsKeywords": {
+            "type": "paragraph",
+            "label": "Reports Prioritizer · keyword prioritarie",
+            "defaultValue": "truffa, truffe, scam, spam, insulti, offese, vietati, phishing, doxxing, dati personali, minacce, molestie, link sospetto, fuori piattaforma, account rubato",
+            "helpText": "Separate da virgola. Match sul motivo del report, insensibile ad accenti/maiuscole."
+          },
+          "reportsNotifyModmail": {
+            "type": "boolean",
+            "label": "Reports Prioritizer · notifica modmail",
+            "defaultValue": true
+          },
+          "reportsNotifyDiscord": {
+            "type": "boolean",
+            "label": "Reports Prioritizer · notifica Discord (feed Report)",
+            "defaultValue": true
+          },
+          "reportsCooldownMinutes": {
+            "type": "number",
+            "label": "Reports Prioritizer · cooldown anti-doppioni (minuti)",
+            "defaultValue": 60
+          },
+          "modqueueMode": {
+            "type": "select",
+            "label": "Modqueue Pruner/Tools — modalità (v2, predisposto)",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "prunerRemoveShadowbanned": {
+            "type": "boolean",
+            "label": "Pruner (v2) · rimuovi contenuti shadowbanned",
+            "defaultValue": true
+          },
+          "prunerRemoveSuspended": {
+            "type": "boolean",
+            "label": "Pruner (v2) · rimuovi contenuti sospesi",
+            "defaultValue": true
+          },
+          "prunerRemoveDeleted": {
+            "type": "boolean",
+            "label": "Pruner (v2) · rimuovi contenuti account cancellati",
+            "defaultValue": true
+          },
+          "prunerLock": {
+            "type": "boolean",
+            "label": "Pruner (v2) · lock dopo rimozione",
+            "defaultValue": false
+          },
+          "modmailMode": {
+            "type": "select",
+            "label": "Modmail Automator/Assistant/Summary — modalità (v2, predisposto)",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "modmailYaml": {
+            "type": "paragraph",
+            "label": "Modmail Automator (v2) · regole YAML",
+            "defaultValue": "",
+            "helpText": "Da incollare lo YAML italiano attuale (backup wiki automodmailrules) quando il modulo v2 sarà attivo."
+          },
+          "modmailIncludeOutgoing": {
+            "type": "boolean",
+            "label": "Feed modmail Discord · includi messaggi in uscita",
+            "defaultValue": true
+          },
+          "modmailIgnoreAuthors": {
+            "type": "string",
+            "label": "Feed modmail Discord · autori da ignorare",
+            "defaultValue": "AutoModerator, modmail-userinfo"
+          }
+        }
+      },
+      "antibot": {
+        "type": "group",
+        "label": "Anti-bot (v2, predisposto)",
+        "fields": {
+          "antibotMode": {
+            "type": "select",
+            "label": "Evasion Guard / Hive Protector — modalità (v2)",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "evasionBanMessage": {
+            "type": "paragraph",
+            "label": "Evasion Guard (v2) · messaggio ban",
+            "defaultValue": "",
+            "helpText": "Testo italiano attuale da recuperare dalle settings di Evasion Guard."
+          },
+          "hiveSubreddits": {
+            "type": "string",
+            "label": "Hive Protector (v2) · subreddit da controllare",
+            "defaultValue": "",
+            "helpText": "Lista attuale da recuperare dalle settings di Hive Protector."
+          }
+        }
+      },
+      "community": {
+        "type": "group",
+        "label": "Community (v3, predisposto)",
+        "fields": {
+          "communityMode": {
+            "type": "select",
+            "label": "Statistiche/status/goal — modalità (v3)",
+            "helpText": "off = spento · shadow = registra cosa farebbe, senza agire · live = agisce davvero. Default OFF.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "subscriberGoalTarget": {
+            "type": "number",
+            "label": "Subscriber Goal (v3) · obiettivo iscritti",
+            "defaultValue": 0
+          },
+          "statsWikiPage": {
+            "type": "string",
+            "label": "Statistiche (v3) · pagina wiki",
+            "defaultValue": "sub-stats-bot"
+          }
+        }
+      }
+    }
+  },
+  "marketingAssets": {
+    "icon": "assets/icon.png"
+  }
+}

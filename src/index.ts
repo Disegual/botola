@@ -1,0 +1,299 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import {
+  context,
+  createServer,
+  getServerPort,
+  runWithContext,
+  type TaskRequest,
+  type TaskResponse,
+} from '@devvit/web/server';
+import type {
+  MenuItemRequest,
+  OnAppInstallRequest,
+  OnAppUpgradeRequest,
+  TriggerRequest,
+  TriggerResponse,
+  UiResponse,
+} from '@devvit/web/shared';
+import {
+  formMop,
+  formRapidRemover,
+  formVoice,
+  menuHealth,
+  menuMop,
+  menuRapidRemover,
+  menuShadowLog,
+  menuVoice,
+  runMopBatchJob,
+} from './server/actions.js';
+import {
+  onAutomodFilterComment,
+  onAutomodFilterPost,
+  onCommentCreate,
+  onCommentDelete,
+  onCommentReport,
+  onCommentUpdate,
+  onModAction,
+  onModMail,
+  onPostCreate,
+  onPostDelete,
+  onPostReport,
+  onPostUpdate,
+  runMaintenance,
+  runStickyArchiver,
+} from './server/modules.js';
+import {
+  loadSettings,
+  recordError,
+  recordHealth,
+} from './server/state.js';
+
+async function readJson<T>(req: IncomingMessage): Promise<T> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  const body = Buffer.concat(chunks).toString('utf8');
+  return (body ? JSON.parse(body) : {}) as T;
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(payload),
+  });
+  res.end(payload);
+}
+
+type Respond = (status: number, body: unknown) => Promise<void>;
+
+const TRIGGER_ROUTES: Record<string, string> = {
+  '/internal/triggers/on-post-create': 'PostCreate',
+  '/internal/triggers/on-post-update': 'PostUpdate',
+  '/internal/triggers/on-post-delete': 'PostDelete',
+  '/internal/triggers/on-post-report': 'PostReport',
+  '/internal/triggers/on-comment-create': 'CommentCreate',
+  '/internal/triggers/on-comment-update': 'CommentUpdate',
+  '/internal/triggers/on-comment-delete': 'CommentDelete',
+  '/internal/triggers/on-comment-report': 'CommentReport',
+  '/internal/triggers/on-mod-action': 'ModAction',
+  '/internal/triggers/on-mod-mail': 'ModMail',
+  '/internal/triggers/on-automod-filter-post': 'AutomoderatorFilterPost',
+  '/internal/triggers/on-automod-filter-comment': 'AutomoderatorFilterComment',
+};
+
+async function handleTrigger(pathname: string, event: TriggerRequest): Promise<void> {
+  const bot = await loadSettings();
+  await recordHealth({
+    lastTrigger: TRIGGER_ROUTES[pathname] ?? pathname,
+    lastTriggerAt: new Date().toISOString(),
+  });
+  switch (pathname) {
+    case '/internal/triggers/on-post-create':
+      if (event.type === 'PostCreate') await onPostCreate(bot, event);
+      return;
+    case '/internal/triggers/on-post-update':
+      if (event.type === 'PostUpdate') await onPostUpdate(bot, event);
+      return;
+    case '/internal/triggers/on-post-delete':
+      if (event.type === 'PostDelete') await onPostDelete(bot, event);
+      return;
+    case '/internal/triggers/on-post-report':
+      if (event.type === 'PostReport') await onPostReport(bot, event);
+      return;
+    case '/internal/triggers/on-comment-create':
+      if (event.type === 'CommentCreate') await onCommentCreate(bot, event);
+      return;
+    case '/internal/triggers/on-comment-update':
+      if (event.type === 'CommentUpdate') await onCommentUpdate(bot, event);
+      return;
+    case '/internal/triggers/on-comment-delete':
+      if (event.type === 'CommentDelete') await onCommentDelete(bot, event);
+      return;
+    case '/internal/triggers/on-comment-report':
+      if (event.type === 'CommentReport') await onCommentReport(bot, event);
+      return;
+    case '/internal/triggers/on-mod-action':
+      if (event.type === 'ModAction') await onModAction(bot, event);
+      return;
+    case '/internal/triggers/on-mod-mail':
+      if (event.type === 'ModMail') await onModMail(bot, event);
+      return;
+    case '/internal/triggers/on-automod-filter-post':
+      if (event.type === 'AutomoderatorFilterPost') {
+        await onAutomodFilterPost(bot, event);
+      }
+      return;
+    case '/internal/triggers/on-automod-filter-comment':
+      if (event.type === 'AutomoderatorFilterComment') {
+        await onAutomodFilterComment(bot, event);
+      }
+      return;
+    default:
+      return;
+  }
+}
+
+const server = createServer(async (req, res) => {
+  // Il contesto Devvit può perdersi durante la lettura del body (visto in
+  // playtest con curvestatusbot): catturalo prima e ripristinalo.
+  let requestContext: typeof context | undefined;
+  try {
+    requestContext = { ...context };
+  } catch (error) {
+    console.error('[botola] No Devvit context at request start', error);
+  }
+  const respond: Respond = async (status, body) => {
+    if (requestContext) {
+      await runWithContext(requestContext, async () => {
+        sendJson(res, status, body);
+      });
+    } else {
+      sendJson(res, status, body);
+    }
+  };
+  const withContext = async (run: () => Promise<void>): Promise<void> => {
+    if (requestContext) {
+      await runWithContext(requestContext, run);
+    } else {
+      await run();
+    }
+  };
+
+  try {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    if (req.method !== 'POST') {
+      await respond(405, { error: 'Method not allowed' });
+      return;
+    }
+    const pathname = url.pathname;
+
+    if (pathname === '/internal/triggers/on-app-install') {
+      const input = await readJson<OnAppInstallRequest>(req);
+      console.log(
+        `[botola] Installato in r/${input.subreddit?.name ?? 'unknown'} — tutti i moduli OFF di default`
+      );
+      await respond(200, {} satisfies TriggerResponse);
+      return;
+    }
+    if (pathname === '/internal/triggers/on-app-upgrade') {
+      const input = await readJson<OnAppUpgradeRequest>(req);
+      console.log(
+        `[botola] Aggiornato in r/${input.subreddit?.name ?? 'unknown'}`
+      );
+      await respond(200, {} satisfies TriggerResponse);
+      return;
+    }
+
+    if (pathname in TRIGGER_ROUTES) {
+      const event = await readJson<TriggerRequest>(req);
+      await withContext(async () => {
+        try {
+          await handleTrigger(pathname, event);
+        } catch (error) {
+          // Successo verso Devvit per evitare tempeste di retry: l'errore
+          // resta in log e nell'health check.
+          await recordError(`trigger:${pathname}`, error);
+        }
+      });
+      await respond(200, {} satisfies TriggerResponse);
+      return;
+    }
+
+    switch (pathname) {
+      case '/internal/scheduler/sticky-archiver': {
+        await readJson<TaskRequest>(req);
+        await withContext(async () => {
+          const bot = await loadSettings();
+          await recordHealth({ lastSchedulerAt: new Date().toISOString() });
+          await runStickyArchiver(bot).catch((error: unknown) =>
+            recordError('sticky-archiver-scheduler', error)
+          );
+        });
+        await respond(200, {} satisfies TaskResponse);
+        return;
+      }
+      case '/internal/scheduler/maintenance': {
+        await readJson<TaskRequest>(req);
+        await withContext(async () => {
+          const bot = await loadSettings();
+          await runMaintenance(bot).catch((error: unknown) =>
+            recordError('maintenance', error)
+          );
+        });
+        await respond(200, {} satisfies TaskResponse);
+        return;
+      }
+      case '/internal/scheduler/mop-batch': {
+        const input = await readJson<TaskRequest<{ jobId?: string }>>(req);
+        await withContext(async () => {
+          const bot = await loadSettings();
+          if (input.data?.jobId) {
+            await runMopBatchJob(bot, input.data.jobId);
+          }
+        });
+        await respond(200, {} satisfies TaskResponse);
+        return;
+      }
+      case '/internal/menu/mop':
+      case '/internal/menu/voice':
+      case '/internal/menu/rapid-remover':
+      case '/internal/menu/health':
+      case '/internal/menu/shadow-log': {
+        const request = await readJson<MenuItemRequest>(req);
+        await withContext(async () => {
+          const bot = await loadSettings();
+          let response: UiResponse;
+          try {
+            if (pathname === '/internal/menu/mop') response = await menuMop(bot, request);
+            else if (pathname === '/internal/menu/voice') response = await menuVoice(bot, request);
+            else if (pathname === '/internal/menu/rapid-remover') {
+              response = await menuRapidRemover(bot, request);
+            } else if (pathname === '/internal/menu/health') response = await menuHealth(bot);
+            else response = await menuShadowLog(bot);
+          } catch (error) {
+            await recordError(`menu:${pathname}`, error);
+            response = {
+              showToast: { text: 'Errore del bot: vedi log/health check.', appearance: 'neutral' },
+            };
+          }
+          await respond(200, response);
+        });
+        return;
+      }
+      case '/internal/forms/mop':
+      case '/internal/forms/voice':
+      case '/internal/forms/rapid-remover': {
+        const values = await readJson<Record<string, unknown>>(req);
+        await withContext(async () => {
+          const bot = await loadSettings();
+          let response: UiResponse;
+          try {
+            if (pathname === '/internal/forms/mop') response = await formMop(bot, values);
+            else if (pathname === '/internal/forms/voice') response = await formVoice(bot, values);
+            else response = await formRapidRemover(bot, values);
+          } catch (error) {
+            await recordError(`form:${pathname}`, error);
+            response = {
+              showToast: { text: 'Errore del bot: vedi log/health check.', appearance: 'neutral' },
+            };
+          }
+          await respond(200, response);
+        });
+        return;
+      }
+      default:
+        await respond(404, { error: 'Not found' });
+    }
+  } catch (error) {
+    console.error('[botola] Request failed', error);
+    if (!res.headersSent) {
+      await respond(500, { error: 'Internal server error' });
+    } else {
+      res.end();
+    }
+  }
+});
+
+server.listen(getServerPort());

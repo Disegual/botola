@@ -1,0 +1,391 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  abuseDecision,
+  archiverDecision,
+  archiverMatches,
+  buildDiscordPayload,
+  buildEmbed,
+  buildRemovalText,
+  cooldownBucket,
+  dedupeKey,
+  effectiveMode,
+  isAdminAction,
+  isDiscordWebhookUrl,
+  lockDecision,
+  matchKeywords,
+  mopSelect,
+  parseKeywords,
+  parseMode,
+  parseSuggestedSort,
+  protectDecision,
+  resolveRemovalReason,
+  sortDecision,
+} from './logic.js';
+import {
+  DEFAULT_REMOVAL_FOOTER,
+  DEFAULT_REMOVAL_HEADER,
+  flattenSettings,
+  parseSettings,
+} from './settings.js';
+
+test('mode: parse ed effectiveMode con interruttore core', () => {
+  assert.equal(parseMode('live'), 'live');
+  assert.equal(parseMode(['shadow']), 'shadow');
+  assert.equal(parseMode('boh'), 'off');
+  assert.equal(parseMode(undefined), 'off');
+  assert.equal(effectiveMode('off', 'live'), 'off');
+  assert.equal(effectiveMode('shadow', 'live'), 'shadow');
+  assert.equal(effectiveMode('live', 'shadow'), 'shadow');
+  assert.equal(effectiveMode('live', 'live'), 'live');
+  assert.equal(effectiveMode('live', 'off'), 'off');
+});
+
+test('settings: default tutti OFF, flatten gruppi, coercizioni', () => {
+  const bot = parseSettings({});
+  assert.equal(bot.coreMode, 'off');
+  assert.equal(bot.discordFeedsMode, 'off');
+  assert.equal(bot.manualActionsMode, 'off');
+  assert.equal(bot.lockRemovedPosts, true);
+  assert.equal(bot.mopDefaultLock, true);
+  // Allineamento settings reali 2026-12-16: Q&A di default, Rapid Remover
+  // lock ON + motivi nativi, archiver MegaThread senza età.
+  assert.equal(bot.commentSortValue, 'QA');
+  assert.equal(bot.rapidRemoverLockRemoved, true);
+  assert.equal(bot.rapidRemoverLockRemovedComments, true);
+  assert.equal(bot.rapidRemoverUseExistingRemovalReasons, true);
+  assert.equal(bot.rapidRemoverRemovalReasonFallback, 'Nessuno');
+  assert.equal(bot.stickyFlairText, 'MegaThread, Megathread, megathread, MEGATHREAD');
+  assert.equal(bot.stickyTitleKeywords, '[MegaThread]');
+  assert.equal(bot.stickyArchiveAllPinnedThreads, false);
+  assert.equal(bot.stickyUnlockWhenPinned, true);
+  assert.equal(bot.stickyMaxAgeDays, 0);
+  assert.ok(bot.reportsKeywords.includes('truffe'));
+  assert.ok(bot.reportsKeywords.includes('spam'));
+
+  const nested = parseSettings({
+    core: { coreMode: 'shadow' },
+    contenuti: { commentSortMode: 'live', commentSortValue: 'QA' },
+  });
+  assert.equal(nested.coreMode, 'shadow');
+  assert.equal(nested.commentSortMode, 'live');
+  assert.equal(nested.commentSortValue, 'QA');
+  assert.deepEqual(flattenSettings({ a: { b: 1 }, c: 2 }), { b: 1, c: 2 });
+  assert.equal(parseSuggestedSort('INVALIDO'), 'QA');
+});
+
+test('keyword match: accenti, maiuscole, dedupe configurazione', () => {
+  const keywords = parseKeywords('Truffe, spam, insulti, truffe, dati personali');
+  assert.deepEqual(keywords, ['truffe', 'spam', 'insulti', 'dati personali']);
+  assert.deepEqual(matchKeywords('Possibile TRUFFE e spam!', keywords), [
+    'truffe',
+    'spam',
+  ]);
+  assert.deepEqual(matchKeywords('Contenuto non adatto', keywords), []);
+  assert.deepEqual(
+    matchKeywords('Ha pubblicato dati personali altrui', keywords),
+    ['dati personali']
+  );
+});
+
+test('idempotenza: chiavi con prefisso modulo e bucket cooldown', () => {
+  assert.equal(
+    dedupeKey('lockRemoved', 't3_abc', 'lock-removed'),
+    'done:lockRemoved:t3_abc:lock-removed'
+  );
+  assert.equal(
+    dedupeKey('reportsPrioritizer', 't1_x', 'spam', 42),
+    'done:reportsPrioritizer:t1_x:spam:42'
+  );
+  assert.equal(cooldownBucket(0, 60), 0);
+  assert.equal(cooldownBucket(3_600_000, 60), 1);
+  assert.equal(cooldownBucket(3_599_999, 60), 0);
+});
+
+test('lock removed: decisioni post/commento', () => {
+  const options = {
+    lockRemovedPosts: true,
+    lockDeletedPosts: true,
+    unlockApprovedPosts: true,
+    lockRemovedComments: true,
+  };
+  assert.equal(lockDecision('post', 'removed', options), 'lock');
+  assert.equal(lockDecision('post', 'spam', options), 'lock');
+  assert.equal(lockDecision('post', 'deleted', options), 'lock');
+  assert.equal(lockDecision('post', 'approved', options), 'unlock');
+  assert.equal(lockDecision('comment', 'removed', options), 'lock');
+  assert.equal(lockDecision('comment', 'deleted', options), 'none');
+  assert.equal(lockDecision('comment', 'approved', options), 'unlock');
+  assert.equal(
+    lockDecision('post', 'removed', { ...options, lockRemovedPosts: false }),
+    'none'
+  );
+});
+
+test('comment sort: filtro flair e già applicato', () => {
+  assert.equal(sortDecision({ flairFilter: '', alreadyApplied: false }), true);
+  assert.equal(
+    sortDecision({ flairText: 'Megathread Sfogo', flairFilter: 'megathread', alreadyApplied: false }),
+    true
+  );
+  assert.equal(
+    sortDecision({ flairText: 'Aiuto', flairFilter: 'megathread', alreadyApplied: false }),
+    false
+  );
+  assert.equal(sortDecision({ flairFilter: '', alreadyApplied: true }), false);
+});
+
+test('sticky archiver: match flair esatto/titolo, niente età di default', () => {
+  const flairTextList = 'MegaThread, Megathread, megathread, MEGATHREAD';
+  const titleKeywords = '[MegaThread]';
+  const match = (title: string, flairText?: string, archiveAll = false) =>
+    archiverMatches({
+      title,
+      flairText,
+      flairTextList,
+      titleKeywords,
+      archiveAllPinnedThreads: archiveAll,
+    }).matches;
+  assert.equal(match('Sfogo settimanale', 'MegaThread'), true);
+  assert.equal(match('Sfogo settimanale', 'megathread'), true);
+  assert.equal(match('Sfogo settimanale', 'MEGATHREAD'), true);
+  // Match flair esatto: varianti non elencate non matchano.
+  assert.equal(match('Sfogo settimanale', 'MegaThread Sfogo'), false);
+  assert.equal(match('Sfogo settimanale', 'MeGaThReAd'), false);
+  assert.equal(match('[MegaThread] - Sfogo del mercoledì'), true);
+  assert.equal(match('Post normale', 'Aiuto'), false);
+  assert.equal(match('Post normale', 'Aiuto', true), true);
+});
+
+test('sticky archiver: lock a unpin, unlock a re-pin, mai a freddo', () => {
+  const now = 100 * 86_400_000;
+  const base = {
+    matches: true,
+    unlockWhenPinned: true,
+    createdAtMs: now - 30 * 86_400_000,
+    nowMs: now,
+    maxAgeDays: 0,
+  };
+  // Ancora pinnato: niente, anche se vecchio (niente età di default).
+  assert.equal(
+    archiverDecision({ ...base, currentlyPinned: true, trackedState: 'pinned', locked: false }).action,
+    'none'
+  );
+  // Non più pinnato dopo essere stato visto pinnato: archivia.
+  assert.equal(
+    archiverDecision({ ...base, currentlyPinned: false, trackedState: 'pinned', locked: false }).action,
+    'archive'
+  );
+  // Mai visto pinnato: niente lock a freddo su vecchi megathread.
+  assert.equal(
+    archiverDecision({ ...base, currentlyPinned: false, trackedState: undefined, locked: false }).action,
+    'none'
+  );
+  // Già bloccato: niente.
+  assert.equal(
+    archiverDecision({ ...base, currentlyPinned: false, trackedState: 'pinned', locked: true }).action,
+    'none'
+  );
+  // Tornato pinnato dopo archiviazione: sblocca.
+  assert.equal(
+    archiverDecision({ ...base, currentlyPinned: true, trackedState: 'archived', locked: true }).action,
+    'unlock'
+  );
+  // unlockWhenPinned OFF: resta bloccato.
+  assert.equal(
+    archiverDecision({ ...base, currentlyPinned: true, trackedState: 'archived', locked: true, unlockWhenPinned: false }).action,
+    'none'
+  );
+  // Non corrispondente: niente lock a unpin.
+  assert.equal(
+    archiverDecision({ ...base, matches: false, currentlyPinned: false, trackedState: 'pinned', locked: false }).action,
+    'none'
+  );
+  // Opzione età aggiuntiva (solo se attivata): archivia anche da pinnato.
+  assert.equal(
+    archiverDecision({ ...base, currentlyPinned: true, trackedState: 'pinned', locked: false, maxAgeDays: 7 }).action,
+    'archive'
+  );
+});
+
+test('admin tattler: rilevamento admin vs mod/bot/automod', () => {
+  const mods = new Set(['mod1', 'altromod']);
+  const base = { moderatorNames: mods, appSlug: 'botola' };
+  assert.equal(
+    isAdminAction({ ...base, action: 'removelink', moderatorName: 'adminreddit' }).isAdmin,
+    true
+  );
+  assert.equal(
+    isAdminAction({ ...base, action: 'removelink', moderatorName: 'mod1' }).isAdmin,
+    false
+  );
+  assert.equal(
+    isAdminAction({ ...base, action: 'removelink', moderatorName: 'AutoModerator' }).isAdmin,
+    false
+  );
+  assert.equal(
+    isAdminAction({ ...base, action: 'removelink', moderatorName: 'botola' }).isAdmin,
+    false
+  );
+  assert.equal(
+    isAdminAction({ ...base, action: 'editsettings', moderatorName: 'adminreddit' }).isAdmin,
+    false
+  );
+  // Senza lista mod: niente falsi positivi.
+  assert.equal(
+    isAdminAction({ action: 'removelink', moderatorName: 'chiunque', moderatorNames: new Set(), appSlug: 'botola' }).isAdmin,
+    false
+  );
+});
+
+test('protect mod removals: finestra temporale', () => {
+  const now = 50 * 86_400_000;
+  assert.equal(
+    protectDecision({ modRemovedAtMs: now - 86_400_000, nowMs: now, windowDays: 30, protectEnabled: true }),
+    true
+  );
+  assert.equal(
+    protectDecision({ modRemovedAtMs: now - 31 * 86_400_000, nowMs: now, windowDays: 30, protectEnabled: true }),
+    false
+  );
+  assert.equal(
+    protectDecision({ modRemovedAtMs: undefined, nowMs: now, windowDays: 30, protectEnabled: true }),
+    false
+  );
+  assert.equal(
+    protectDecision({ modRemovedAtMs: now, nowMs: now, windowDays: 30, protectEnabled: false }),
+    false
+  );
+});
+
+test('abuse: mod che agisce sul proprio contenuto', () => {
+  assert.equal(
+    abuseDecision({ action: 'approvelink', moderatorName: 'mod1', targetAuthorName: 'mod1' }),
+    true
+  );
+  assert.equal(
+    abuseDecision({ action: 'approvelink', moderatorName: 'mod1', targetAuthorName: 'altro' }),
+    false
+  );
+});
+
+test('comment mop: selezione con skip e limite lotto', () => {
+  const candidates = [
+    { id: 't1_1', distinguished: false, removed: false, locked: false },
+    { id: 't1_2', distinguished: true, removed: false, locked: false },
+    { id: 't1_3', distinguished: false, removed: true, locked: true },
+    { id: 't1_4', distinguished: false, removed: true, locked: false },
+    { id: 't1_5', distinguished: false, removed: false, locked: false },
+  ];
+  const selection = mopSelect(candidates, {
+    remove: true,
+    lock: true,
+    skipDistinguished: true,
+    skipAlreadyActioned: true,
+    maxComments: 200,
+  });
+  assert.deepEqual(selection.toRemove, ['t1_1', 't1_5']);
+  assert.deepEqual(selection.toLock, ['t1_1', 't1_4', 't1_5']);
+  assert.equal(selection.skipped, 2);
+  assert.equal(selection.truncated, false);
+
+  const limited = mopSelect(candidates, {
+    remove: true,
+    lock: false,
+    skipDistinguished: false,
+    skipAlreadyActioned: false,
+    maxComments: 1,
+  });
+  assert.deepEqual(limited.toRemove, ['t1_1']);
+  assert.equal(limited.truncated, true);
+});
+
+test('testo rimozione: header/footer esatti recuperati, placeholder {{}}', () => {
+  const text = buildRemovalText({
+    header: DEFAULT_REMOVAL_HEADER,
+    reason: 'Spam / autopromozione.',
+    footer: DEFAULT_REMOVAL_FOOTER,
+    subreddit: 'VintedItalia',
+    username: 'mario',
+    permalink: 'https://www.reddit.com/r/VintedItalia/comments/x',
+    kind: 'post',
+  });
+  assert.equal(
+    text,
+    [
+      'Ciao mario, grazie per aver partecipato a r/VintedItalia. Il tuo post è stato rimosso per questo motivo:',
+      'Spam / autopromozione.',
+      'Ti consigliamo di **leggere le [regole](https://www.reddit.com/r/VintedItalia/wiki/rules/)** per evitare violazioni future. Se hai dubbi o ritieni che la rimozione sia avvenuta per errore, **contattaci via [modmail](https://www.reddit.com/message/compose?to=r/VintedItalia)**. ^(Questo messaggio è stato generato automaticamente da un bot)',
+    ].join('\n\n')
+  );
+  // Niente typo "^" finale del FooterExisting.
+  assert.equal(text.endsWith('^'), false);
+  // kind commento + placeholder singoli legacy ancora supportati.
+  const commentText = buildRemovalText({
+    header: DEFAULT_REMOVAL_HEADER,
+    reason: 'Motivo {permalink}',
+    footer: '',
+    subreddit: 'VintedItalia',
+    username: 'mario',
+    permalink: 'https://example.test/p',
+    kind: 'commento',
+  });
+  assert.ok(commentText.includes('Il tuo commento è stato rimosso'));
+  assert.ok(commentText.includes('Motivo https://example.test/p'));
+});
+
+test('rapid remover: motivi nativi, testo libero, fallback Nessuno', () => {
+  const native = [
+    { id: 'r1', title: 'Spam', message: 'Niente spam, {{author}}.' },
+    { id: 'r2', title: 'Off-topic', message: 'Fuori tema.' },
+  ];
+  assert.deepEqual(
+    resolveRemovalReason({ freeText: '', selectedReasonId: 'r1', nativeReasons: native, fallback: 'Nessuno' }),
+    { reason: 'Niente spam, {{author}}.', source: 'native', title: 'Spam' }
+  );
+  assert.equal(
+    resolveRemovalReason({ freeText: 'Motivo mio', selectedReasonId: 'r1', nativeReasons: native, fallback: 'Nessuno' }).source,
+    'free-text'
+  );
+  assert.deepEqual(
+    resolveRemovalReason({ freeText: '  ', selectedReasonId: '', nativeReasons: native, fallback: 'Nessuno' }),
+    { reason: 'Nessuno', source: 'fallback' }
+  );
+  assert.equal(
+    resolveRemovalReason({ freeText: '', selectedReasonId: 'inesistente', nativeReasons: native, fallback: 'Nessuno' }).reason,
+    'Nessuno'
+  );
+});
+
+test('discord: validazione webhook, embed clamp, niente ping default', () => {
+  assert.equal(
+    isDiscordWebhookUrl('https://discord.com/api/webhooks/123456/abc-DEF_123'),
+    true
+  );
+  assert.equal(
+    isDiscordWebhookUrl('https://discordapp.com/api/webhooks/123456/abc'),
+    false
+  );
+  assert.equal(isDiscordWebhookUrl('https://example.com/api/webhooks/1/x'), false);
+  assert.equal(isDiscordWebhookUrl('non un url'), false);
+
+  const embed = buildEmbed({
+    title: 'x'.repeat(300),
+    description: 'y'.repeat(5000),
+    url: 'https://www.reddit.com/r/VintedItalia',
+    color: 0xff0000,
+    fields: [{ name: 'Campo', value: 'z'.repeat(2000) }],
+    now: new Date('2026-12-16T20:00:00Z'),
+  });
+  assert.equal(embed.title.length, 256);
+  assert.equal(embed.description?.length, 4096);
+  assert.equal(embed.fields?.[0]?.value.length, 1024);
+  assert.equal(embed.timestamp, '2026-12-16T20:00:00.000Z');
+
+  const noPing = buildDiscordPayload({ embed, pingText: '' });
+  assert.deepEqual(noPing['allowed_mentions'], { parse: [] });
+  assert.equal('content' in noPing, false);
+  const ping = buildDiscordPayload({ embed, pingText: '<@&123>' });
+  assert.equal(ping['content'], '<@&123>');
+  assert.deepEqual(ping['allowed_mentions'], { parse: ['users', 'roles'] });
+});
