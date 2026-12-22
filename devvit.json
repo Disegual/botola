@@ -401,7 +401,7 @@
           "rapidRemoverFooter": {
             "type": "paragraph",
             "label": "Rimozione con doppio motivo · testo finale",
-            "defaultValue": "Ti consigliamo di **leggere le [regole](https://www.reddit.com/r/VintedItalia/wiki/rules/)** per evitare violazioni future. Se hai dubbi o ritieni che la rimozione sia avvenuta per errore, **contattaci via [modmail](https://www.reddit.com/message/compose?to=r/VintedItalia)**. ^(Questo messaggio è stato generato automaticamente da un bot)"
+            "defaultValue": "*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)"
           },
           "rapidRemoverStickyComment": {
             "type": "boolean",
@@ -439,7 +439,7 @@
             "type": "paragraph",
             "label": "Rimozione con doppio motivo · testo finale più motivi",
             "helpText": "Segnaposto come il testo iniziale.",
-            "defaultValue": "*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)"
+            "defaultValue": "*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)"
           },
           "rapidRemoverExistingHeader": {
             "type": "paragraph",
@@ -451,7 +451,7 @@
             "type": "paragraph",
             "label": "Rimozione con doppio motivo · piè di pagina da rimuovere dai motivi",
             "helpText": "Se presente a fine motivo, viene tolto prima di unire più motivi.",
-            "defaultValue": "*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)^"
+            "defaultValue": "*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)^"
           },
           "rapidRemoverRepeatRemovalsThreshold": {
             "type": "number",

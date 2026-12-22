@@ -653,9 +653,19 @@ export function expandRemovalTemplate(
   return fillTemplate(pluralized, removalTemplateMap(values, extra));
 }
 
+const KNOWN_REMOVAL_FOOTERS = [
+  // Footer attuale osservato nei commenti motivo.
+  '*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)',
+  // Footer precedente: i motivi nativi possono ancora contenerlo.
+  '*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)',
+] as const;
+
 /**
  * Toglie da un singolo motivo intestazione/piè di pagina già presenti.
  * Confronto letterale e con segnaposto espansi, case-sensitive.
+ * Oltre al footer configurato riconosce footer noto attuale e
+ * precedente, con o senza ^ finale, ed eventuale link finale
+ * [Post Link]/[Comment Link] già appeso al motivo nativo.
  */
 export function stripExistingHeaderFooter(
   reason: string,
@@ -676,9 +686,26 @@ export function stripExistingHeaderFooter(
       break;
     }
   }
-  for (const footer of variants(existingFooter)) {
+  // Link finale già presente nel motivo nativo: viene tolto, sarà
+  // riaggiunto una sola volta in fondo al messaggio composto.
+  out = out
+    .replace(
+      /\n+---\n+\[(?:Post|Comment) Link\]\([^)]*\)\s*$/,
+      ''
+    )
+    .trim();
+  const footerCandidates = [
+    ...variants(existingFooter),
+    ...KNOWN_REMOVAL_FOOTERS.flatMap((footer) => variants(footer)),
+  ]
+    .flatMap((footer) => [footer, `${footer}^`])
+    .filter((footer, index, all) => all.indexOf(footer) === index)
+    .sort((a, b) => b.length - a.length);
+  for (const footer of footerCandidates) {
     if (out.endsWith(footer)) {
       out = out.slice(0, -footer.length).trim();
+      // Separatore rimasto appeso dopo la rimozione del footer.
+      out = out.replace(/\n+---\s*$/, '').trim();
       break;
     }
   }
@@ -688,11 +715,12 @@ export function stripExistingHeaderFooter(
 /**
  * Compone il messaggio Rimozione con doppio motivo in titolo + corpo
  * (per il form "Modifica prima di inviare" con campi separati):
- * titolo = intestazione composta (singola o multipla), corpo = motivi
- * + piè di pagina. 0 motivi = titolo/corpo/messaggio vuoti, nessun
- * commento. 1 motivo = header/footer singoli, più motivi =
- * header/footer multipli con elenco puntato ({reasons} oppure
- * inserito nel corpo tra titolo e footer).
+ * titolo = intestazione composta (singola o multipla), corpo =
+ * separatore, motivi (numerati **N**: se più di uno, separati da
+ * ---), separatore, piè di pagina, separatore, link finale
+ * [Post Link]/[Comment Link] al contenuto rimosso. 0 motivi =
+ * titolo/corpo/messaggio vuoti, nessun commento. {reasons} espande
+ * la lista numerata con separatori tra i motivi.
  */
 export function buildRapidRemovalMessageParts(input: {
   reasons: readonly string[];
@@ -725,30 +753,31 @@ export function buildRapidRemovalMessageParts(input: {
     .map((reason) => expandRemovalTemplate(reason, values).trim())
     .filter((reason) => reason.length > 0);
   if (reasons.length === 0) return { title: '', body: '', message: '' };
-  if (reasons.length === 1) {
-    const title = expandRemovalTemplate(input.header, values).trim();
-    const body = [
-      reasons[0] ?? '',
-      expandRemovalTemplate(input.footer, values).trim(),
-    ]
-      .filter((part) => part.length > 0)
-      .join('\n\n');
-    return { title, body, message: composeRapidRemovalMessage(title, body) };
-  }
-  const bulletList = reasons
-    .map((reason) => `- ${reason.replace(/\n/g, '\n  ')}`)
-    .join('\n');
-  const extra = { count: String(reasons.length), reasons: bulletList };
-  const title = expandRemovalTemplate(input.multiHeader, values, extra).trim();
-  const footer = expandRemovalTemplate(input.multiFooter, values, extra).trim();
-  const headerHasReasons = /\{\{?reasons\}?\}/.test(input.multiHeader);
-  const footerHasReasons = /\{\{?reasons\}?\}/.test(input.multiFooter);
-  const body = [
-    headerHasReasons || footerHasReasons ? '' : bulletList,
+
+  const reasonsBlock =
+    reasons.length === 1
+      ? (reasons[0] ?? '')
+      : reasons
+          .map((reason, index) => `**${index + 1}**: ${reason}`)
+          .join('\n\n---\n\n');
+  const extra = { count: String(reasons.length), reasons: reasonsBlock };
+  const headerTemplate = reasons.length === 1 ? input.header : input.multiHeader;
+  const footerTemplate = reasons.length === 1 ? input.footer : input.multiFooter;
+  const title = expandRemovalTemplate(headerTemplate, values, extra).trim();
+  const footer = expandRemovalTemplate(footerTemplate, values, extra).trim();
+  const hasReasonsPlaceholder =
+    /\{\{?reasons\}?\}/.test(headerTemplate) ||
+    /\{\{?reasons\}?\}/.test(footerTemplate);
+  const finalLink = input.permalink
+    ? `[${input.kind === 'post' ? 'Post' : 'Comment'} Link](${input.permalink})`
+    : '';
+  const segments = [
+    hasReasonsPlaceholder ? '' : reasonsBlock,
     footer,
-  ]
-    .filter((part) => part.length > 0)
-    .join('\n\n');
+    finalLink && !footer.includes(finalLink) ? finalLink : '',
+  ].filter((part) => part.length > 0);
+  const body =
+    segments.length > 0 ? `---\n\n${segments.join('\n\n---\n\n')}` : '';
   return { title, body, message: composeRapidRemovalMessage(title, body) };
 }
 

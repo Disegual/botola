@@ -107,10 +107,10 @@ export const DEFAULT_REMOVAL_HEADER =
 export const DEFAULT_REMOVAL_MULTI_HEADER =
   'Grazie per il tuo contributo su /r/{subreddit}!\n\nIl tuo contenuto è stato rimosso a causa di **{count}** violazione/i delle regole della community:';
 export const DEFAULT_REMOVAL_MULTI_FOOTER =
-  '*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)';
+  '*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)';
 export const DEFAULT_REMOVAL_EXISTING_FOOTER = `${DEFAULT_REMOVAL_MULTI_FOOTER}^`;
 export const DEFAULT_REMOVAL_FOOTER =
-  'Ti consigliamo di **leggere le [regole](https://www.reddit.com/r/VintedItalia/wiki/rules/)** per evitare violazioni future. Se hai dubbi o ritieni che la rimozione sia avvenuta per errore, **contattaci via [modmail](https://www.reddit.com/message/compose?to=r/VintedItalia)**. ^(Questo messaggio è stato generato automaticamente da un bot)';
+  '*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)';
 
 export const SETTING_DEFAULTS: Record<string, unknown> = {
   coreMode: 'off',

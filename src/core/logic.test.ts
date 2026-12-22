@@ -39,8 +39,11 @@ import {
   sortDecision,
 } from './logic.js';
 import {
+  DEFAULT_REMOVAL_EXISTING_FOOTER,
   DEFAULT_REMOVAL_FOOTER,
   DEFAULT_REMOVAL_HEADER,
+  DEFAULT_REMOVAL_MULTI_FOOTER,
+  DEFAULT_REMOVAL_MULTI_HEADER,
   flattenSettings,
   parseSettings,
 } from './settings.js';
@@ -337,7 +340,7 @@ test('testo rimozione: header/footer esatti recuperati, placeholder {{}}', () =>
     [
       'Ciao mario, grazie per aver partecipato a r/VintedItalia. Il tuo post è stato rimosso per questo motivo:',
       'Spam / autopromozione.',
-      'Ti consigliamo di **leggere le [regole](https://www.reddit.com/r/VintedItalia/wiki/rules/)** per evitare violazioni future. Se hai dubbi o ritieni che la rimozione sia avvenuta per errore, **contattaci via [modmail](https://www.reddit.com/message/compose?to=r/VintedItalia)**. ^(Questo messaggio è stato generato automaticamente da un bot)',
+      '*Ti invitiamo a leggere le nostre [Regole](/r/VintedItalia/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)',
     ].join('\n\n')
   );
   // Niente typo "^" finale del FooterExisting.
@@ -428,13 +431,16 @@ test('rimozione con doppio motivo multi: composizione, {reasons}/{count}, plural
   assert.equal(buildRapidRemovalMessage({ ...base, reasons: [] }), '');
   assert.equal(
     buildRapidRemovalMessage({ ...base, reasons: ['Spam.'] }),
-    'Header mario\n\nSpam.\n\nFooter'
+    'Header mario\n\n---\n\nSpam.\n\n---\n\nFooter\n\n---\n\n' +
+      '[Post Link](https://www.reddit.com/r/VintedItalia/comments/x)'
   );
-  // Senza {reasons} in header/footer: elenco puntato inserito in mezzo.
+  // Senza {reasons} in header/footer: motivi numerati con separatori.
   assert.equal(
     buildRapidRemovalMessage({ ...base, reasons: ['Spam.', 'Off-topic.'] }),
-    'Rimosso per 2 reasons, mario:\n\n- Spam.\n- Off-topic.\n\n' +
-      'Fine VintedItalia https://www.reddit.com/r/VintedItalia/comments/x'
+    'Rimosso per 2 reasons, mario:\n\n---\n\n**1**: Spam.\n\n---\n\n' +
+      '**2**: Off-topic.\n\n---\n\n' +
+      'Fine VintedItalia https://www.reddit.com/r/VintedItalia/comments/x' +
+      '\n\n---\n\n[Post Link](https://www.reddit.com/r/VintedItalia/comments/x)'
   );
   // Con {reasons} nel footer: niente elenco duplicato.
   const withPlaceholder = buildRapidRemovalMessage({
@@ -443,7 +449,11 @@ test('rimozione con doppio motivo multi: composizione, {reasons}/{count}, plural
     multiFooter: '{reasons}\n\nFine',
     reasons: ['A', 'B', 'C'],
   });
-  assert.equal(withPlaceholder, 'Motivi:\n\n- A\n- B\n- C\n\nFine');
+  assert.equal(
+    withPlaceholder,
+    'Motivi:\n\n---\n\n**1**: A\n\n---\n\n**2**: B\n\n---\n\n**3**: C\n\nFine' +
+      '\n\n---\n\n[Post Link](https://www.reddit.com/r/VintedItalia/comments/x)'
+  );
   // Pluralizzazione singolare e segnaposto {url}/{kind}.
   const values = {
     subreddit: 'VintedItalia',
@@ -458,6 +468,94 @@ test('rimozione con doppio motivo multi: composizione, {reasons}/{count}, plural
   assert.equal(
     expandRemovalTemplate('{count} reason(s)', values, { count: '3' }),
     '3 reasons'
+  );
+});
+
+test('rimozione con doppio motivo: formato esatto 3 motivi, singolo, link finale', () => {
+  const permalink = 'https://www.reddit.com/r/VintedItalia/comments/abc/titolo/';
+  const base = {
+    header: DEFAULT_REMOVAL_HEADER,
+    footer: DEFAULT_REMOVAL_FOOTER,
+    multiHeader: DEFAULT_REMOVAL_MULTI_HEADER,
+    multiFooter: DEFAULT_REMOVAL_MULTI_FOOTER,
+    existingHeader: '',
+    existingFooter: DEFAULT_REMOVAL_EXISTING_FOOTER,
+    subreddit: 'VintedItalia',
+    username: 'mario',
+    permalink,
+    kind: 'post',
+  };
+  assert.equal(
+    buildRapidRemovalMessage({
+      ...base,
+      reasons: ['MESSAGGIO MOTIVO 1', 'MESSAGGIO MOTIVO 2', 'MESSAGGIO MOTIVO 3'],
+    }),
+    [
+      'Grazie per il tuo contributo su /r/VintedItalia!',
+      '',
+      'Il tuo contenuto è stato rimosso a causa di **3** violazione/i delle regole della community:',
+      '',
+      '---',
+      '',
+      '**1**: MESSAGGIO MOTIVO 1',
+      '',
+      '---',
+      '',
+      '**2**: MESSAGGIO MOTIVO 2',
+      '',
+      '---',
+      '',
+      '**3**: MESSAGGIO MOTIVO 3',
+      '',
+      '---',
+      '',
+      '*Ti invitiamo a leggere le nostre [Regole](/r/VintedItalia/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)',
+      '',
+      '---',
+      '',
+      `[Post Link](${permalink})`,
+    ].join('\n')
+  );
+  // Singolo motivo su commento: stesso schema senza numerazione,
+  // link finale Comment Link.
+  const single = buildRapidRemovalMessage({
+    ...base,
+    kind: 'commento',
+    reasons: ['MESSAGGIO MOTIVO 1'],
+  });
+  assert.ok(single.includes('\n\n---\n\nMESSAGGIO MOTIVO 1\n\n---\n\n'));
+  assert.ok(!single.includes('**1**:'));
+  assert.ok(single.endsWith(`---\n\n[Comment Link](${permalink})`));
+  // Link finale già nel footer: non duplicato.
+  const withLink = buildRapidRemovalMessage({
+    ...base,
+    multiFooter: `Fine\n\n[Post Link](${permalink})`,
+    reasons: ['A', 'B'],
+  });
+  assert.equal(withLink.split('[Post Link]').length - 1, 1);
+  // Footer noto attuale e precedente, con ^ finale, tolti dai motivi.
+  const values = {
+    subreddit: 'VintedItalia',
+    username: 'mario',
+    permalink,
+    kind: 'post',
+  };
+  const newFooter =
+    '*Ti invitiamo a leggere le nostre [Regole](/r/VintedItalia/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)^';
+  const oldFooter =
+    '*Ti invitiamo a leggere le nostre [Regole](/r/VintedItalia/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/VintedItalia/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)^';
+  assert.equal(
+    stripExistingHeaderFooter(`Spam.\n\n---\n\n${newFooter}`, '', '', values),
+    'Spam.'
+  );
+  assert.equal(
+    stripExistingHeaderFooter(
+      `Spam.\n\n${oldFooter}\n\n---\n\n[Post Link](${permalink})`,
+      '',
+      '',
+      values
+    ),
+    'Spam.'
   );
 });
 
@@ -516,7 +614,11 @@ test('rimozione con doppio motivo multi: filtro header/footer esistenti dai moti
     permalink: 'https://example.test/p',
     kind: 'post',
   });
-  assert.equal(composed, 'Multi 2:\n\n- Spam.\n- Off-topic.\n\nFine');
+  assert.equal(
+    composed,
+    'Multi 2:\n\n---\n\n**1**: Spam.\n\n---\n\n**2**: Off-topic.' +
+      '\n\n---\n\nFine\n\n---\n\n[Post Link](https://example.test/p)'
+  );
 });
 
 test('rimozione con doppio motivo: priorità default lock edit > preferenze > settings', () => {
@@ -606,15 +708,24 @@ test('rimozione con doppio motivo: titolo/corpo separati, nuovi default, guardia
   const single = buildRapidRemovalMessageParts({ ...base, reasons: ['Spam.'] });
   assert.deepEqual(single, {
     title: 'Header mario',
-    body: 'Spam.\n\nFooter',
-    message: 'Header mario\n\nSpam.\n\nFooter',
+    body:
+      '---\n\nSpam.\n\n---\n\nFooter\n\n---\n\n' +
+      '[Comment Link](https://www.reddit.com/r/VintedItalia/comments/x)',
+    message:
+      'Header mario\n\n---\n\nSpam.\n\n---\n\nFooter\n\n---\n\n' +
+      '[Comment Link](https://www.reddit.com/r/VintedItalia/comments/x)',
   });
   const multi = buildRapidRemovalMessageParts({
     ...base,
     reasons: ['Spam.', 'Off-topic.'],
   });
   assert.equal(multi.title, 'Rimosso per 2 motivi, mario:');
-  assert.equal(multi.body, '- Spam.\n- Off-topic.\n\nFine VintedItalia');
+  assert.equal(
+    multi.body,
+    '---\n\n**1**: Spam.\n\n---\n\n**2**: Off-topic.\n\n---\n\n' +
+      'Fine VintedItalia\n\n---\n\n' +
+      '[Comment Link](https://www.reddit.com/r/VintedItalia/comments/x)'
+  );
   assert.equal(multi.message, composeRapidRemovalMessage(multi.title, multi.body));
   assert.deepEqual(buildRapidRemovalMessageParts({ ...base, reasons: [] }), {
     title: '',
