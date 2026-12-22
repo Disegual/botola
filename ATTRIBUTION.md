@@ -13,6 +13,13 @@ Discord di questo bot è una **reimplementazione clean-room** del
 comportamento (feed per evento verso webhook), senza alcun codice,
 struttura o testo ripreso da quel progetto.
 
+## Spotlight (vertesela) — BSD-3-Clause
+
+La funzione commenti in evidenza è ispirata a Spotlight di vertesela
+(https://github.com/vertesela/devvit-spotlight-app), licenza BSD-3-Clause.
+Implementazione propria, con comportamento diverso: solo moderatori e
+più commenti di più persone nello stesso post. Nessun codice copiato.
+
 ## App con sorgente pubblico consultato (comportamento/documentazione)
 
 Licenza BSD-3-Clause verificata per: Admin Tattler (shiruken), Comment Mop

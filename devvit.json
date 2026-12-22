@@ -71,11 +71,29 @@
         "endpoint": "/internal/menu/rapid-remover"
       },
       {
-        "label": "Preferenze rimozione rapida…",
+        "label": "Preferenze rimozione con motivo…",
         "description": "Preferenze personali per Rimuovi con motivo: lock e modifica prima di inviare (solo moderatori).",
         "forUserType": "moderator",
         "location": "subreddit",
         "endpoint": "/internal/menu/rapid-remover-preferences"
+      },
+      {
+        "label": "Metti in evidenza…",
+        "description": "Aggiunge questo commento ai commenti in evidenza del post (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "comment"
+        ],
+        "endpoint": "/internal/menu/spotlight-add"
+      },
+      {
+        "label": "Rimuovi dall'evidenza…",
+        "description": "Toglie questo commento dai commenti in evidenza del post (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "comment"
+        ],
+        "endpoint": "/internal/menu/spotlight-remove"
       },
       {
         "label": "Bot health check",
@@ -98,7 +116,9 @@
     "voiceForm": "/internal/forms/voice",
     "rapidRemoverForm": "/internal/forms/rapid-remover",
     "rapidRemoverEditForm": "/internal/forms/rapid-remover-edit",
-    "rapidRemoverPreferencesForm": "/internal/forms/rapid-remover-preferences"
+    "rapidRemoverPreferencesForm": "/internal/forms/rapid-remover-preferences",
+    "spotlightAddForm": "/internal/forms/spotlight-add",
+    "spotlightRemoveForm": "/internal/forms/spotlight-remove"
   },
   "scheduler": {
     "tasks": {
@@ -324,7 +344,7 @@
           "manualActionsMode": {
             "type": "select",
             "label": "Modalità",
-            "helpText": "Vale per Comment Mop, Voce dei mod e Rapid Remover.",
+            "helpText": "Vale per Comment Mop, Voce dei mod e Rimozione con motivo.",
             "options": [
               {
                 "label": "Off (spento)",
@@ -374,87 +394,140 @@
           },
           "rapidRemoverHeader": {
             "type": "paragraph",
-            "label": "Rapid Remover · testo iniziale",
+            "label": "Rimozione con motivo · testo iniziale",
             "helpText": "Segnaposto: {{author}}, {{subreddit}}, {{kind}}.",
             "defaultValue": "Ciao {{author}}, grazie per aver partecipato a r/{{subreddit}}. Il tuo {{kind}} è stato rimosso per questo motivo:"
           },
           "rapidRemoverFooter": {
             "type": "paragraph",
-            "label": "Rapid Remover · testo finale",
+            "label": "Rimozione con motivo · testo finale",
             "defaultValue": "Ti consigliamo di **leggere le [regole](https://www.reddit.com/r/VintedItalia/wiki/rules/)** per evitare violazioni future. Se hai dubbi o ritieni che la rimozione sia avvenuta per errore, **contattaci via [modmail](https://www.reddit.com/message/compose?to=r/VintedItalia)**. ^(Questo messaggio è stato generato automaticamente da un bot)"
           },
           "rapidRemoverStickyComment": {
             "type": "boolean",
-            "label": "Rapid Remover · lock commento col motivo",
+            "label": "Rimozione con motivo · lock commento col motivo",
             "defaultValue": true
           },
           "rapidRemoverLockRemoved": {
             "type": "boolean",
-            "label": "Rapid Remover · lock post rimosso",
+            "label": "Rimozione con motivo · lock post rimosso",
             "defaultValue": false
           },
           "rapidRemoverLockRemovedComments": {
             "type": "boolean",
-            "label": "Rapid Remover · lock commento rimosso",
+            "label": "Rimozione con motivo · lock commento rimosso",
             "defaultValue": true
           },
           "rapidRemoverUseExistingRemovalReasons": {
             "type": "boolean",
-            "label": "Rapid Remover · usa i motivi salvati del subreddit",
+            "label": "Rimozione con motivo · usa i motivi salvati del subreddit",
             "defaultValue": true
           },
           "rapidRemoverRemovalReasonFallback": {
             "type": "string",
-            "label": "Rapid Remover · motivo di riserva",
+            "label": "Rimozione con motivo · motivo di riserva",
             "helpText": "Riserva legacy: senza motivi non viene pubblicato nessun commento.",
             "defaultValue": "Nessuno"
           },
           "rapidRemoverMultiHeader": {
             "type": "paragraph",
-            "label": "Rapid Remover · testo iniziale più motivi",
+            "label": "Rimozione con motivo · testo iniziale più motivi",
             "helpText": "Segnaposto: {count}, {reasons}, {author}, {subreddit}, {kind}, {link}.",
             "defaultValue": "Grazie per il tuo contributo su /r/{subreddit}!\n\nIl tuo contenuto è stato rimosso a causa di **{count}** violazione/i delle regole della community:"
           },
           "rapidRemoverMultiFooter": {
             "type": "paragraph",
-            "label": "Rapid Remover · testo finale più motivi",
+            "label": "Rimozione con motivo · testo finale più motivi",
             "helpText": "Segnaposto come il testo iniziale.",
             "defaultValue": "*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)"
           },
           "rapidRemoverExistingHeader": {
             "type": "paragraph",
-            "label": "Rapid Remover · intestazione da rimuovere dai motivi",
+            "label": "Rimozione con motivo · intestazione da rimuovere dai motivi",
             "helpText": "Se presente a inizio motivo, viene tolta prima di unire più motivi.",
             "defaultValue": ""
           },
           "rapidRemoverExistingFooter": {
             "type": "paragraph",
-            "label": "Rapid Remover · piè di pagina da rimuovere dai motivi",
+            "label": "Rimozione con motivo · piè di pagina da rimuovere dai motivi",
             "helpText": "Se presente a fine motivo, viene tolto prima di unire più motivi.",
             "defaultValue": "*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)^"
           },
           "rapidRemoverRepeatRemovalsThreshold": {
             "type": "number",
-            "label": "Rapid Remover · soglia rimozioni ripetute",
+            "label": "Rimozione con motivo · soglia rimozioni ripetute",
             "helpText": "⚠️ nel riepilogo autore se le rimozioni superano la soglia.",
             "defaultValue": 1
           },
           "rapidRemoverRepeatBansThreshold": {
             "type": "number",
-            "label": "Rapid Remover · soglia ban ripetuti",
+            "label": "Rimozione con motivo · soglia ban ripetuti",
             "helpText": "⚠️ nel riepilogo autore se i ban superano la soglia.",
             "defaultValue": 1
           },
           "rapidRemoverRepeatMutesThreshold": {
             "type": "number",
-            "label": "Rapid Remover · soglia mute ripetuti",
+            "label": "Rimozione con motivo · soglia mute ripetuti",
             "helpText": "⚠️ nel riepilogo autore se i mute superano la soglia.",
             "defaultValue": 0
           },
           "rapidRemoverFlaggedSocialDomains": {
             "type": "string",
-            "label": "Rapid Remover · domini social da segnalare",
+            "label": "Rimozione con motivo · domini social da segnalare",
             "helpText": "Separati da virgola, es. onlyfans.com.",
+            "defaultValue": ""
+          }
+        }
+      },
+      "commentiEvidenza": {
+        "type": "group",
+        "label": "Commenti in evidenza",
+        "fields": {
+          "spotlightMode": {
+            "type": "select",
+            "label": "Modalità",
+            "helpText": "Solo moderatori, dal menu del commento.",
+            "options": [
+              {
+                "label": "Off (spento)",
+                "value": "off"
+              },
+              {
+                "label": "Shadow (solo registrazione)",
+                "value": "shadow"
+              },
+              {
+                "label": "Live (attivo)",
+                "value": "live"
+              }
+            ],
+            "defaultValue": "off"
+          },
+          "spotlightMaxComments": {
+            "type": "number",
+            "label": "Commenti in evidenza · massimo per post",
+            "defaultValue": 10
+          },
+          "spotlightShowAuthor": {
+            "type": "boolean",
+            "label": "Commenti in evidenza · mostra autore",
+            "defaultValue": true
+          },
+          "spotlightLockSticky": {
+            "type": "boolean",
+            "label": "Commenti in evidenza · lock commento in evidenza",
+            "defaultValue": true
+          },
+          "spotlightHeader": {
+            "type": "paragraph",
+            "label": "Commenti in evidenza · testo iniziale",
+            "helpText": "Segnaposto: {count}, {subreddit}.",
+            "defaultValue": "📌 **Commenti in evidenza**"
+          },
+          "spotlightFooter": {
+            "type": "paragraph",
+            "label": "Commenti in evidenza · testo finale",
+            "helpText": "Segnaposto: {count}, {subreddit}. Vuoto = nessun testo finale.",
             "defaultValue": ""
           }
         }

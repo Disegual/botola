@@ -34,6 +34,17 @@ export function appSlug(): string {
   return context.appSlug;
 }
 
+/** Riverifica server-side: l'utente corrente è moderatore con permessi post? */
+export async function hasModeratorPermission(): Promise<boolean> {
+  const [user, subreddit] = await Promise.all([
+    reddit.getCurrentUser(),
+    reddit.getCurrentSubreddit(),
+  ]);
+  if (!user) return false;
+  const permissions = await user.getModPermissionsForSubreddit(subreddit.name);
+  return permissions.includes('all') || permissions.includes('posts');
+}
+
 /* ------------------------------------------------------------ idempotenza */
 
 /**

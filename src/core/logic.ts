@@ -30,6 +30,7 @@ export type ModuleId =
   | 'discordFeeds'
   | 'adminTattler'
   | 'manualActions'
+  | 'spotlight'
   | 'lockRemoved'
   | 'commentSort'
   | 'stickyArchiver'
@@ -40,6 +41,7 @@ export const MODULE_LABELS: Record<ModuleId, string> = {
   discordFeeds: 'Notifiche Discord',
   adminTattler: 'Azioni Admin',
   manualActions: 'Azioni mod manuali',
+  spotlight: 'Commenti in evidenza',
   lockRemoved: 'Contenuti rimossi',
   commentSort: 'Ordinamento commenti',
   stickyArchiver: 'Archiver megathread',
@@ -52,6 +54,7 @@ export const MODULE_MODE_SETTING: Record<ModuleId, string> = {
   discordFeeds: 'discordFeedsMode',
   adminTattler: 'adminTattlerMode',
   manualActions: 'manualActionsMode',
+  spotlight: 'spotlightMode',
   lockRemoved: 'lockRemovedMode',
   commentSort: 'commentSortMode',
   stickyArchiver: 'stickyArchiverMode',
@@ -462,7 +465,7 @@ export interface RemovalReasonOption {
 }
 
 /**
- * Risolve il motivo Rapid Remover: testo libero del mod, poi messaggio
+ * Risolve il motivo Rimozione con motivo: testo libero del mod, poi messaggio
  * del motivo salvato selezionato, infine motivo di riserva.
  */
 export function resolveRemovalReason(input: {
@@ -506,7 +509,7 @@ function firstBoolean(
 }
 
 /**
- * Priorità dei default Rapid Remover: override del form di modifica,
+ * Priorità dei default Rimozione con motivo: override del form di modifica,
  * poi preferenze personali del moderatore, poi impostazioni subreddit.
  */
 export function resolveRapidRemoverDefaults(input: {
@@ -562,7 +565,7 @@ function removalTemplateMap(
   };
 }
 
-/** Espande i segnaposto Rapid Remover, inclusa la pluralizzazione inglese. */
+/** Espande i segnaposto Rimozione con motivo, inclusa la pluralizzazione inglese. */
 export function expandRemovalTemplate(
   template: string,
   values: RemovalTemplateValues,
@@ -609,7 +612,7 @@ export function stripExistingHeaderFooter(
 }
 
 /**
- * Compone il messaggio Rapid Remover: 0 motivi = nessun commento,
+ * Compone il messaggio Rimozione con motivo: 0 motivi = nessun commento,
  * 1 motivo = header/footer singoli, più motivi = header/footer multipli
  * con elenco puntato ({reasons} oppure inserito tra header e footer).
  */
@@ -760,6 +763,91 @@ export function formatAuthorSummary(
     summary += `\nMod note: ${notes.map((note) => truncate(note, 120)).join(' | ')}`;
   }
   return summary;
+}
+
+/* ------------------------------------------------------- commenti in evidenza */
+
+export interface SpotlightEntry {
+  commentId: string;
+  author: string;
+  body: string;
+  permalink: string;
+  note?: string | undefined;
+  addedBy: string;
+  addedAt: string;
+}
+
+export type SpotlightAddStatus = 'added' | 'duplicate' | 'max';
+
+/** Aggiunge un commento in evidenza: niente duplicati, limite per post. */
+export function addSpotlightEntry(
+  entries: readonly SpotlightEntry[],
+  entry: SpotlightEntry,
+  maxComments: number
+): { entries: SpotlightEntry[]; status: SpotlightAddStatus } {
+  if (entries.some((existing) => existing.commentId === entry.commentId)) {
+    return { entries: [...entries], status: 'duplicate' };
+  }
+  if (entries.length >= Math.max(1, maxComments)) {
+    return { entries: [...entries], status: 'max' };
+  }
+  return { entries: [...entries, entry], status: 'added' };
+}
+
+export function removeSpotlightEntry(
+  entries: readonly SpotlightEntry[],
+  commentId: string
+): { entries: SpotlightEntry[]; removed: boolean } {
+  const next = entries.filter((entry) => entry.commentId !== commentId);
+  return { entries: next, removed: next.length !== entries.length };
+}
+
+function quoteMarkdown(text: string): string {
+  return text
+    .trim()
+    .split('\n')
+    .map((line) => (line.trim() ? `> ${line}` : '>'))
+    .join('\n');
+}
+
+/**
+ * Compone il commento sticky con tutti i commenti in evidenza, in ordine
+ * di aggiunta: più commenti di più persone, blocchi separati, nota del
+ * moderatore sopra la citazione. Header/footer supportano {count} e
+ * {subreddit}.
+ */
+export function buildSpotlightText(input: {
+  entries: readonly SpotlightEntry[];
+  header: string;
+  footer: string;
+  subreddit: string;
+  showAuthor: boolean;
+}): string {
+  const values = {
+    count: String(input.entries.length),
+    subreddit: input.subreddit,
+  };
+  const blocks = input.entries.map((entry) => {
+    const lines: string[] = [];
+    const note = entry.note?.trim();
+    if (note) lines.push(`*Nota dei mod: ${note}*`, '');
+    const link = entry.permalink
+      ? `[commento originale](${entry.permalink})`
+      : 'commento originale';
+    lines.push(
+      input.showAuthor && entry.author
+        ? `**u/${entry.author}** · ${link}`
+        : `**${link}**`
+    );
+    lines.push('', quoteMarkdown(truncate(entry.body, 2000)));
+    return lines.join('\n');
+  });
+  const parts = [
+    fillTemplate(input.header.trim(), values),
+    blocks.join('\n\n---\n\n'),
+    fillTemplate(input.footer.trim(), values),
+  ].filter((part) => part.length > 0);
+  return parts.join('\n\n');
 }
 
 /* ------------------------------------------------------------------ Discord */

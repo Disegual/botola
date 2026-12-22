@@ -63,6 +63,13 @@ export interface BotSettings {
   rapidRemoverRepeatBansThreshold: number;
   rapidRemoverRepeatMutesThreshold: number;
   rapidRemoverFlaggedSocialDomains: string;
+  // Commenti in evidenza
+  spotlightMode: Mode;
+  spotlightMaxComments: number;
+  spotlightShowAuthor: boolean;
+  spotlightLockSticky: boolean;
+  spotlightHeader: string;
+  spotlightFooter: string;
   // Contenuti
   lockRemovedMode: Mode;
   lockRemovedReadLogs: boolean;
@@ -151,6 +158,12 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   rapidRemoverRepeatBansThreshold: 1,
   rapidRemoverRepeatMutesThreshold: 0,
   rapidRemoverFlaggedSocialDomains: '',
+  spotlightMode: 'off',
+  spotlightMaxComments: 10,
+  spotlightShowAuthor: true,
+  spotlightLockSticky: true,
+  spotlightHeader: '📌 **Commenti in evidenza**',
+  spotlightFooter: '',
   lockRemovedMode: 'off',
   lockRemovedReadLogs: true,
   lockRemovedPosts: true,
@@ -261,6 +274,12 @@ export function parseSettings(rawInput: unknown): BotSettings {
     rapidRemoverRepeatBansThreshold: Math.max(0, num(raw, 'rapidRemoverRepeatBansThreshold')),
     rapidRemoverRepeatMutesThreshold: Math.max(0, num(raw, 'rapidRemoverRepeatMutesThreshold')),
     rapidRemoverFlaggedSocialDomains: str(raw, 'rapidRemoverFlaggedSocialDomains'),
+    spotlightMode: mode(raw, 'spotlightMode'),
+    spotlightMaxComments: Math.min(50, Math.max(1, num(raw, 'spotlightMaxComments'))),
+    spotlightShowAuthor: bool(raw, 'spotlightShowAuthor'),
+    spotlightLockSticky: bool(raw, 'spotlightLockSticky'),
+    spotlightHeader: str(raw, 'spotlightHeader'),
+    spotlightFooter: str(raw, 'spotlightFooter'),
     lockRemovedMode: mode(raw, 'lockRemovedMode'),
     lockRemovedReadLogs: bool(raw, 'lockRemovedReadLogs'),
     lockRemovedPosts: bool(raw, 'lockRemovedPosts'),

@@ -46,6 +46,12 @@ import {
   runStickyArchiver,
 } from './server/modules.js';
 import {
+  formSpotlightAdd,
+  formSpotlightRemove,
+  menuSpotlightAdd,
+  menuSpotlightRemove,
+} from './server/spotlight.js';
+import {
   loadSettings,
   recordError,
   recordHealth,
@@ -243,6 +249,8 @@ const server = createServer(async (req, res) => {
       case '/internal/menu/voice':
       case '/internal/menu/rapid-remover':
       case '/internal/menu/rapid-remover-preferences':
+      case '/internal/menu/spotlight-add':
+      case '/internal/menu/spotlight-remove':
       case '/internal/menu/health':
       case '/internal/menu/shadow-log': {
         const request = await readJson<MenuItemRequest>(req);
@@ -256,6 +264,10 @@ const server = createServer(async (req, res) => {
               response = await menuRapidRemover(bot, request);
             } else if (pathname === '/internal/menu/rapid-remover-preferences') {
               response = await menuRapidPreferences(bot);
+            } else if (pathname === '/internal/menu/spotlight-add') {
+              response = await menuSpotlightAdd(bot, request);
+            } else if (pathname === '/internal/menu/spotlight-remove') {
+              response = await menuSpotlightRemove(bot, request);
             } else if (pathname === '/internal/menu/health') response = await menuHealth(bot);
             else response = await menuShadowLog(bot);
           } catch (error) {
@@ -272,7 +284,9 @@ const server = createServer(async (req, res) => {
       case '/internal/forms/voice':
       case '/internal/forms/rapid-remover':
       case '/internal/forms/rapid-remover-edit':
-      case '/internal/forms/rapid-remover-preferences': {
+      case '/internal/forms/rapid-remover-preferences':
+      case '/internal/forms/spotlight-add':
+      case '/internal/forms/spotlight-remove': {
         const values = await readJson<Record<string, unknown>>(req);
         await withContext(async () => {
           const bot = await loadSettings();
@@ -284,6 +298,10 @@ const server = createServer(async (req, res) => {
               response = await formRapidRemoverEdit(bot, values);
             } else if (pathname === '/internal/forms/rapid-remover-preferences') {
               response = await formRapidPreferences(bot, values);
+            } else if (pathname === '/internal/forms/spotlight-add') {
+              response = await formSpotlightAdd(bot, values);
+            } else if (pathname === '/internal/forms/spotlight-remove') {
+              response = await formSpotlightRemove(bot, values);
             } else response = await formRapidRemover(bot, values);
           } catch (error) {
             await recordError(`form:${pathname}`, error);

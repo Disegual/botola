@@ -6,7 +6,9 @@ import {
   archiverMatches,
   buildDiscordPayload,
   buildEmbed,
+  addSpotlightEntry,
   buildRapidRemovalMessage,
+  buildSpotlightText,
   buildRemovalText,
   expandRemovalTemplate,
   formatAuthorSummary,
@@ -23,6 +25,7 @@ import {
   parseSuggestedSort,
   protectDecision,
   resolveRapidRemoverDefaults,
+  removeSpotlightEntry,
   resolveRemovalReason,
   stripExistingHeaderFooter,
   sortDecision,
@@ -51,9 +54,13 @@ test('settings: default tutti OFF, flatten gruppi, coercizioni', () => {
   assert.equal(bot.coreMode, 'off');
   assert.equal(bot.discordFeedsMode, 'off');
   assert.equal(bot.manualActionsMode, 'off');
+  assert.equal(bot.spotlightMode, 'off');
+  assert.equal(bot.spotlightMaxComments, 10);
+  assert.equal(bot.spotlightShowAuthor, true);
+  assert.equal(bot.spotlightLockSticky, true);
   assert.equal(bot.lockRemovedPosts, true);
   assert.equal(bot.mopDefaultLock, true);
-  // Allineamento settings reali 2026-12-16: Q&A di default, Rapid Remover
+  // Allineamento settings reali 2026-12-16: Q&A di default, Rimozione con motivo
   // lock ON + motivi nativi, archiver MegaThread senza età.
   assert.equal(bot.commentSortValue, 'QA');
   assert.equal(bot.rapidRemoverLockRemoved, false);
@@ -339,7 +346,7 @@ test('testo rimozione: header/footer esatti recuperati, placeholder {{}}', () =>
   assert.ok(commentText.includes('Motivo https://example.test/p'));
 });
 
-test('rapid remover: motivi nativi, testo libero, fallback Nessuno', () => {
+test('rimozione con motivo: motivi nativi, testo libero, fallback Nessuno', () => {
   const native = [
     { id: 'r1', title: 'Spam', message: 'Niente spam, {{author}}.' },
     { id: 'r2', title: 'Off-topic', message: 'Fuori tema.' },
@@ -395,7 +402,7 @@ test('discord: validazione webhook, embed clamp, niente ping default', () => {
   assert.deepEqual(ping['allowed_mentions'], { parse: ['users', 'roles'] });
 });
 
-test('rapid remover multi: composizione, {reasons}/{count}, pluralizzazione', () => {
+test('rimozione con motivo multi: composizione, {reasons}/{count}, pluralizzazione', () => {
   const base = {
     header: 'Header {{author}}',
     footer: 'Footer',
@@ -444,7 +451,7 @@ test('rapid remover multi: composizione, {reasons}/{count}, pluralizzazione', ()
   );
 });
 
-test('rapid remover multi: filtro header/footer esistenti dai motivi', () => {
+test('rimozione con motivo multi: filtro header/footer esistenti dai motivi', () => {
   const values = {
     subreddit: 'VintedItalia',
     username: 'mario',
@@ -502,7 +509,7 @@ test('rapid remover multi: filtro header/footer esistenti dai motivi', () => {
   assert.equal(composed, 'Multi 2:\n\n- Spam.\n- Off-topic.\n\nFine');
 });
 
-test('rapid remover: priorità default lock edit > preferenze > settings', () => {
+test('rimozione con motivo: priorità default lock edit > preferenze > settings', () => {
   const settings = {
     lockRemovedPost: false,
     lockRemovedComment: true,
@@ -571,4 +578,66 @@ test('riepilogo autore: soglie oltre, account nuovo, karma, social', () => {
   assert.ok(summary.includes('onlyfans.com ⚠️'));
   assert.ok(summary.includes('instagram.com'));
   assert.ok(summary.includes('Mod note: Già avvisato'));
+});
+
+test('commenti in evidenza: più autori, duplicati, limite, rimozione', () => {
+  const entry = (id: string, author: string, note?: string) => ({
+    commentId: id,
+    author,
+    body: `Testo di ${author}\nseconda riga`,
+    permalink: `https://www.reddit.com/r/VintedItalia/comments/p/x/${id}/`,
+    ...(note ? { note } : {}),
+    addedBy: 'mod1',
+    addedAt: '2026-12-22T14:00:00.000Z',
+  });
+  let result = addSpotlightEntry([], entry('t1_a', 'mario', 'Da leggere'), 2);
+  assert.equal(result.status, 'added');
+  result = addSpotlightEntry(result.entries, entry('t1_b', 'luisa'), 2);
+  assert.equal(result.status, 'added');
+  assert.equal(result.entries.length, 2);
+  // Duplicato: niente doppioni, anche di un altro mod.
+  const dup = addSpotlightEntry(result.entries, entry('t1_a', 'mario'), 2);
+  assert.equal(dup.status, 'duplicate');
+  assert.equal(dup.entries.length, 2);
+  // Limite per post.
+  const over = addSpotlightEntry(result.entries, entry('t1_c', 'paolo'), 2);
+  assert.equal(over.status, 'max');
+  assert.equal(over.entries.length, 2);
+
+  const text = buildSpotlightText({
+    entries: result.entries,
+    header: '📌 **Commenti in evidenza** ({count} su r/{subreddit})',
+    footer: 'Fine {count}',
+    subreddit: 'VintedItalia',
+    showAuthor: true,
+  });
+  assert.ok(text.startsWith('📌 **Commenti in evidenza** (2 su r/VintedItalia)'));
+  assert.ok(text.includes('*Nota dei mod: Da leggere*'));
+  assert.ok(text.includes('**u/mario** · [commento originale]('));
+  assert.ok(text.includes('> Testo di mario\n> seconda riga'));
+  assert.ok(text.includes('\n\n---\n\n'));
+  assert.ok(text.includes('**u/luisa**'));
+  assert.ok(text.endsWith('Fine 2'));
+  // Ordine di aggiunta preservato.
+  assert.ok(text.indexOf('u/mario') < text.indexOf('u/luisa'));
+
+  const hidden = buildSpotlightText({
+    entries: result.entries,
+    header: 'H',
+    footer: '',
+    subreddit: 'VintedItalia',
+    showAuthor: false,
+  });
+  assert.ok(!hidden.includes('u/mario'));
+  assert.ok(hidden.includes('**[commento originale]('));
+
+  const removed = removeSpotlightEntry(result.entries, 't1_a');
+  assert.equal(removed.removed, true);
+  assert.deepEqual(
+    removed.entries.map((item) => item.commentId),
+    ['t1_b']
+  );
+  assert.equal(removeSpotlightEntry(removed.entries, 't1_zzz').removed, false);
+  // Ultimo blocco rimosso = lista vuota (lo sticky viene cancellato).
+  assert.equal(removeSpotlightEntry(removed.entries, 't1_b').entries.length, 0);
 });

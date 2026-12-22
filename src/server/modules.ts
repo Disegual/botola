@@ -37,6 +37,10 @@ import {
 import type { BotSettings } from '../core/settings.js';
 import { flushDiscordQueue, notifyDiscord, notifyModmail } from './notify.js';
 import {
+  syncSpotlightCommentRemoved,
+  syncSpotlightCommentUpdate,
+} from './spotlight.js';
+import {
   act,
   appSlug,
   cacheContent,
@@ -235,6 +239,15 @@ export async function onCommentUpdate(
       }
     )
   );
+  await safely('spotlight-sync-update', () =>
+    syncSpotlightCommentUpdate(bot, {
+      commentId: comment.id,
+      postId: comment.postId,
+      author: comment.author,
+      body: comment.body,
+      permalink: comment.permalink,
+    })
+  );
   await safely('cache-comment-update', () =>
     cacheContent(bot, {
       id: comment.id,
@@ -334,6 +347,9 @@ export async function onCommentDelete(
 ): Promise<void> {
   const cached = await readCachedContent(event.commentId);
   const byUser = event.source === EventSource.USER;
+  await safely('spotlight-sync-delete', () =>
+    syncSpotlightCommentRemoved(bot, event.commentId)
+  );
   await safely('lock-removed-comment-delete', () =>
     lockTarget(
       bot,
@@ -576,6 +592,16 @@ export async function onModAction(
       });
     }
   });
+
+  // 1b) Commenti in evidenza: commento citato rimosso/spam esce dallo sticky.
+  if (
+    targetComment &&
+    ['removecomment', 'spamcomment'].includes(action)
+  ) {
+    await safely('spotlight-sync-modaction', () =>
+      syncSpotlightCommentRemoved(bot, targetComment.id, targetComment.postId)
+    );
+  }
 
   // 2) Contenuti rimossi via modlog.
   if (bot.lockRemovedReadLogs && LOCK_ACTIONS[action] && targetId) {

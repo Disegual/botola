@@ -18,6 +18,7 @@ import {
 import type { BotSettings } from '../core/settings.js';
 import { notifyModmail } from './notify.js';
 import {
+  hasModeratorPermission,
   healthSummary,
   moduleMode,
   readShadowLog,
@@ -32,16 +33,6 @@ import {
  * off = toast "modulo disattivato"; shadow = registra soltanto;
  * live = esegue.
  */
-
-export async function hasModeratorPermission(): Promise<boolean> {
-  const [user, subreddit] = await Promise.all([
-    reddit.getCurrentUser(),
-    reddit.getCurrentSubreddit(),
-  ]);
-  if (!user) return false;
-  const permissions = await user.getModPermissionsForSubreddit(subreddit.name);
-  return permissions.includes('all') || permissions.includes('posts');
-}
 
 function toast(text: string, appearance: 'neutral' | 'success' = 'neutral'): UiResponse {
   return { showToast: { text: truncate(text, 1000), appearance } };
@@ -171,7 +162,7 @@ async function fetchNativeRemovalReasons(
   }
 }
 
-/* ------------------------------------------- Rapid Remover: preferenze mod */
+/* ------------------------------------------- Rimozione con motivo: preferenze mod */
 
 const rapidPrefsKey = (username: string): string =>
   `manualActions:rapidPrefs:${username.toLocaleLowerCase('en-US')}`;
@@ -221,7 +212,7 @@ export async function menuRapidPreferences(
     showForm: {
       name: 'rapidRemoverPreferencesForm',
       form: {
-        title: 'Preferenze rimozione rapida',
+        title: 'Preferenze rimozione con motivo',
         description:
           'Preferenze personali per "Rimuovi con motivo": valgono solo per te e ' +
           'hanno priorità sulle impostazioni del subreddit.',
@@ -289,10 +280,10 @@ export async function formRapidPreferences(
       String((Number.isFinite(current) ? current : 0) + 1)
     );
   }
-  return toast('Preferenze rimozione rapida salvate.', 'success');
+  return toast('Preferenze rimozione con motivo salvate.', 'success');
 }
 
-/* ---------------------------------------------- Rapid Remover: riepilogo autore */
+/* ---------------------------------------------- Rimozione con motivo: riepilogo autore */
 
 const AUTHOR_CACHE_TTL_SECONDS = 6 * 3600;
 const MODLOG_SCAN_LIMIT = 1000;
@@ -403,7 +394,7 @@ async function authorSummaryText(
   }
 }
 
-/* ------------------------------------------------- Rapid Remover: menu/form */
+/* ------------------------------------------------- Rimozione con motivo: menu/form */
 
 interface RapidTarget {
   targetId: string;
@@ -471,7 +462,7 @@ export async function menuRapidRemover(
     preferences: prefs,
   });
 
-  // Replica Rapid Remover: in LIVE il contenuto viene rimosso subito,
+  // Rimozione immediata: in LIVE il contenuto viene rimosso subito,
   // all'apertura del form. Se il mod annulla resta rimosso, senza
   // commento motivo. In shadow non si rimuove niente.
   if (mode === 'live') {
@@ -493,7 +484,7 @@ export async function menuRapidRemover(
     showForm: {
       name: 'rapidRemoverForm',
       form: {
-        title: 'Rapid Remover — rimuovi con motivo',
+        title: 'Rimuovi con motivo',
         description:
           `${summary}\n\n` +
           (mode === 'live'
@@ -778,7 +769,7 @@ export async function formVoice(bot: BotSettings, values: FormValues): Promise<U
   }
 }
 
-/* ------------------------------------------------------------ Rapid Remover */
+/* ------------------------------------------------------------ Rimozione con motivo */
 
 async function publishReasonComment(input: {
   postId: T3;
