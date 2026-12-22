@@ -989,3 +989,28 @@ export function redditPermalink(permalink: string | undefined): string {
     ? permalink
     : `https://www.reddit.com${permalink.startsWith('/') ? '' : '/'}${permalink}`;
 }
+
+/* ------------------------------------------------------- stato tecnico form */
+
+/**
+ * Completa i valori tecnici di un form (campi disabled: ID, autore,
+ * permalink, motivi) con lo stato salvato server-side quando il form è
+ * stato mostrato. I valori presenti e non vuoti nel payload vincono;
+ * solo quelli mancanti/vuoti vengono recuperati dallo stato salvato.
+ */
+export function mergeTechnicalValues(
+  values: Record<string, unknown>,
+  stored: Record<string, unknown>,
+  technicalKeys: readonly string[]
+): Record<string, unknown> {
+  const out = { ...values };
+  for (const key of technicalKeys) {
+    const current = out[key];
+    if (typeof current === 'string' && current.trim() !== '') continue;
+    const fallback = stored[key];
+    if (typeof fallback === 'string' && fallback.trim() !== '') {
+      out[key] = fallback;
+    }
+  }
+  return out;
+}

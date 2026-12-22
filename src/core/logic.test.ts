@@ -19,6 +19,7 @@ import {
   isDiscordWebhookUrl,
   lockDecision,
   matchKeywords,
+  mergeTechnicalValues,
   mopSelect,
   parseKeywords,
   parseMode,
@@ -640,4 +641,32 @@ test('commenti in evidenza: più autori, duplicati, limite, rimozione', () => {
   assert.equal(removeSpotlightEntry(removed.entries, 't1_zzz').removed, false);
   // Ultimo blocco rimosso = lista vuota (lo sticky viene cancellato).
   assert.equal(removeSpotlightEntry(removed.entries, 't1_b').entries.length, 0);
+});
+
+test('form: fallback valori tecnici disabled da stato salvato', () => {
+  const stored = {
+    targetId: 't1_abc',
+    postId: 't3_xyz',
+    author: 'mario',
+    reasonIds: '["r1"]',
+  };
+  const keys = ['targetId', 'postId', 'author', 'permalink', 'reasonIds'];
+  // Payload senza campi disabled: tutto recuperato dallo stato salvato.
+  const merged = mergeTechnicalValues({ confirm: true }, stored, keys);
+  assert.equal(merged['targetId'], 't1_abc');
+  assert.equal(merged['postId'], 't3_xyz');
+  assert.equal(merged['author'], 'mario');
+  assert.equal(merged['reasonIds'], '["r1"]');
+  assert.equal(merged['confirm'], true);
+  // Valori presenti nel payload vincono sullo stato salvato.
+  const present = mergeTechnicalValues(
+    { targetId: 't1_altro', author: '  ' },
+    stored,
+    keys
+  );
+  assert.equal(present['targetId'], 't1_altro');
+  // Vuoto/spazi = mancante: recuperato.
+  assert.equal(present['author'], 'mario');
+  // Chiave assente anche nello stato: resta assente.
+  assert.equal(merged['permalink'], undefined);
 });

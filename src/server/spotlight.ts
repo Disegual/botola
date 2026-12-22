@@ -9,6 +9,7 @@ import {
   type SpotlightEntry,
 } from '../core/logic.js';
 import type { BotSettings } from '../core/settings.js';
+import { saveFormState, withFormStateFallback } from './formState.js';
 import {
   hasModeratorPermission,
   moduleMode,
@@ -57,9 +58,10 @@ function targetField(targetId: string): FormField {
   return {
     type: 'string',
     name: 'targetId',
-    label: 'Commento (ID, non modificare)',
+    label: 'Commento (ID)',
     defaultValue: targetId,
-    required: true,
+    // Non modificabile: se il valore non arriva al submit, fallback Redis.
+    disabled: true,
   };
 }
 
@@ -227,6 +229,7 @@ export async function menuSpotlightAdd(
       `Limite raggiunto: massimo ${bot.spotlightMaxComments} commenti in evidenza per post.`
     );
   }
+  await saveFormState('spotlightAddForm', { targetId: request.targetId });
   return {
     showForm: {
       name: 'spotlightAddForm',
@@ -268,6 +271,7 @@ export async function menuSpotlightRemove(
   const state = await loadState(postId);
   const entry = state.entries.find((item) => item.commentId === request.targetId);
   if (!entry) return toast('Commento non in evidenza in questo post.');
+  await saveFormState('spotlightRemoveForm', { targetId: request.targetId });
   return {
     showForm: {
       name: 'spotlightRemoveForm',
@@ -292,8 +296,11 @@ export async function menuSpotlightRemove(
 
 export async function formSpotlightAdd(
   bot: BotSettings,
-  values: FormValues
+  valuesInput: FormValues
 ): Promise<UiResponse> {
+  const values = await withFormStateFallback('spotlightAddForm', valuesInput, [
+    'targetId',
+  ]);
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   const mode = moduleMode(bot, 'spotlight');
   if (mode === 'off') return toast(OFF_TOAST);
@@ -360,8 +367,11 @@ export async function formSpotlightAdd(
 
 export async function formSpotlightRemove(
   bot: BotSettings,
-  values: FormValues
+  valuesInput: FormValues
 ): Promise<UiResponse> {
+  const values = await withFormStateFallback('spotlightRemoveForm', valuesInput, [
+    'targetId',
+  ]);
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   const mode = moduleMode(bot, 'spotlight');
   if (mode === 'off') return toast(OFF_TOAST);

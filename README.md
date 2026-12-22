@@ -210,6 +210,10 @@ Built with Devvit Web (`@devvit/web` 0.15.8), Vite, and ESLint. Unit tests cover
 
 ## Changelog
 
+### v0.0.6 — 2026-12-22
+
+- Technical form fields (content/post IDs, author, permalink, available removal reasons) are now disabled in every moderator form, with clean labels. Because disabled fields may not be returned on submit, the technical state is also saved server-side in Redis when a form is shown (per moderator and form, 30-minute TTL) and used as a fallback if the submitted values are missing or empty; submitted values take precedence when present.
+
 ### v0.0.5 — 2026-12-22
 
 - Highlighted comments: moderators can highlight multiple comments from multiple people in the same post from the comment menu; blocks are collected in one distinguished sticky comment with optional moderator notes, author display, original-comment links, configurable header/footer (`{count}`, `{subreddit}`), per-post maximum, and optional sticky lock. The sticky stays in sync when a highlighted comment is edited, deleted, removed, or marked as spam, and is deleted when the last highlighted comment is removed. No post flair is applied.

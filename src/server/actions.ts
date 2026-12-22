@@ -16,6 +16,7 @@ import {
   type MopCandidate,
 } from '../core/logic.js';
 import type { BotSettings } from '../core/settings.js';
+import { saveFormState, withFormStateFallback } from './formState.js';
 import { notifyModmail } from './notify.js';
 import {
   hasModeratorPermission,
@@ -45,9 +46,10 @@ function targetField(targetId: string): FormField {
   return {
     type: 'string',
     name: 'targetId',
-    label: 'Contenuto (ID, non modificare)',
+    label: 'Contenuto (ID)',
     defaultValue: targetId,
-    required: true,
+    // Non modificabile: se il valore non arriva al submit, fallback Redis.
+    disabled: true,
   };
 }
 
@@ -83,6 +85,7 @@ function numberValue(values: FormValues, name: string, fallback: number): number
 export async function menuMop(bot: BotSettings, request: MenuItemRequest): Promise<UiResponse> {
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   if (moduleMode(bot, 'manualActions') === 'off') return toast(OFF_TOAST);
+  await saveFormState('mopForm', { targetId: request.targetId });
   return {
     showForm: {
       name: 'mopForm',
@@ -116,6 +119,7 @@ export async function menuMop(bot: BotSettings, request: MenuItemRequest): Promi
 export async function menuVoice(bot: BotSettings, request: MenuItemRequest): Promise<UiResponse> {
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   if (moduleMode(bot, 'manualActions') === 'off') return toast(OFF_TOAST);
+  await saveFormState('voiceForm', { targetId: request.targetId });
   return {
     showForm: {
       name: 'voiceForm',
@@ -426,7 +430,7 @@ async function fetchRapidTarget(targetId: string): Promise<RapidTarget> {
 }
 
 function hiddenField(name: string, label: string, value: string): FormField {
-  return { type: 'string', name, label, defaultValue: value, required: true };
+  return { type: 'string', name, label, defaultValue: value, disabled: true };
 }
 
 export async function menuRapidRemover(
@@ -480,6 +484,13 @@ export async function menuRapidRemover(
     }
   }
 
+  await saveFormState('rapidRemoverForm', {
+    targetId: target.targetId,
+    postId: target.postId,
+    author: target.author || 'utente',
+    permalink: target.permalink,
+    reasonIds: JSON.stringify(nativeReasons.map((reason) => reason.id)),
+  });
   return {
     showForm: {
       name: 'rapidRemoverForm',
@@ -497,12 +508,12 @@ export async function menuRapidRemover(
         cancelLabel: 'Annulla',
         fields: [
           targetField(target.targetId),
-          hiddenField('postId', 'Post (ID, non modificare)', target.postId),
-          hiddenField('author', 'Autore (non modificare)', target.author || 'utente'),
-          hiddenField('permalink', 'Link contenuto (non modificare)', target.permalink),
+          hiddenField('postId', 'Post (ID)', target.postId),
+          hiddenField('author', 'Autore', target.author || 'utente'),
+          hiddenField('permalink', 'Link contenuto', target.permalink),
           hiddenField(
             'reasonIds',
-            'Motivi disponibili (non modificare)',
+            'Motivi disponibili',
             JSON.stringify(nativeReasons.map((reason) => reason.id))
           ),
           ...nativeReasons.map((reason, index) => ({
@@ -685,7 +696,8 @@ export async function runMopBatchJob(bot: BotSettings, jobId: string): Promise<v
   }
 }
 
-export async function formMop(bot: BotSettings, values: FormValues): Promise<UiResponse> {
+export async function formMop(bot: BotSettings, valuesInput: FormValues): Promise<UiResponse> {
+  const values = await withFormStateFallback('mopForm', valuesInput, ['targetId']);
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   const mode = moduleMode(bot, 'manualActions');
   if (mode === 'off') return toast(OFF_TOAST);
@@ -735,7 +747,8 @@ export async function formMop(bot: BotSettings, values: FormValues): Promise<UiR
 
 /* ------------------------------------------------------------------ Voice */
 
-export async function formVoice(bot: BotSettings, values: FormValues): Promise<UiResponse> {
+export async function formVoice(bot: BotSettings, valuesInput: FormValues): Promise<UiResponse> {
+  const values = await withFormStateFallback('voiceForm', valuesInput, ['targetId']);
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   const mode = moduleMode(bot, 'manualActions');
   if (mode === 'off') return toast(OFF_TOAST);
@@ -803,8 +816,15 @@ async function applyRapidLocks(input: {
 
 export async function formRapidRemover(
   bot: BotSettings,
-  values: FormValues
+  valuesInput: FormValues
 ): Promise<UiResponse> {
+  const values = await withFormStateFallback('rapidRemoverForm', valuesInput, [
+    'targetId',
+    'postId',
+    'author',
+    'permalink',
+    'reasonIds',
+  ]);
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   const mode = moduleMode(bot, 'manualActions');
   if (mode === 'off') return toast(OFF_TOAST);
@@ -903,6 +923,7 @@ export async function formRapidRemover(
   }
 
   if (editBeforeAdding) {
+    await saveFormState('rapidRemoverEditForm', { targetId, postId });
     return {
       showForm: {
         name: 'rapidRemoverEditForm',
@@ -915,7 +936,7 @@ export async function formRapidRemover(
           cancelLabel: 'Annulla',
           fields: [
             targetField(targetId),
-            hiddenField('postId', 'Post (ID, non modificare)', postId),
+            hiddenField('postId', 'Post (ID)', postId),
             {
               type: 'paragraph',
               name: 'message',
@@ -953,8 +974,12 @@ export async function formRapidRemover(
 
 export async function formRapidRemoverEdit(
   bot: BotSettings,
-  values: FormValues
+  valuesInput: FormValues
 ): Promise<UiResponse> {
+  const values = await withFormStateFallback('rapidRemoverEditForm', valuesInput, [
+    'targetId',
+    'postId',
+  ]);
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   const mode = moduleMode(bot, 'manualActions');
   if (mode === 'off') return toast(OFF_TOAST);
