@@ -521,8 +521,8 @@
           "spotlightHeader": {
             "type": "paragraph",
             "label": "Commenti in evidenza · testo iniziale",
-            "helpText": "Segnaposto: {count}, {subreddit}.",
-            "defaultValue": "📌 **Commenti in evidenza**"
+            "helpText": "Segnaposto: {count}, {subreddit}. Vuoto = nessun testo iniziale.",
+            "defaultValue": ""
           },
           "spotlightFooter": {
             "type": "paragraph",

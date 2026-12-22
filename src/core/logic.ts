@@ -813,8 +813,10 @@ function quoteMarkdown(text: string): string {
 /**
  * Compone il commento sticky con tutti i commenti in evidenza, in ordine
  * di aggiunta: più commenti di più persone, blocchi separati, nota del
- * moderatore sopra la citazione. Header/footer supportano {count} e
- * {subreddit}.
+ * moderatore sopra il blocco. Formato blocco: "I moderatori hanno
+ * pinnato un [commento](permalink) di [u/autore](/user/autore/):"
+ * + citazione; niente titolo/separatori di default. Header/footer
+ * opzionali supportano {count} e {subreddit}.
  */
 export function buildSpotlightText(input: {
   entries: readonly SpotlightEntry[];
@@ -830,21 +832,21 @@ export function buildSpotlightText(input: {
   const blocks = input.entries.map((entry) => {
     const lines: string[] = [];
     const note = entry.note?.trim();
-    if (note) lines.push(`*Nota dei mod: ${note}*`, '');
+    if (note) lines.push(`*Nota dei moderatori: ${note}*`, '');
     const link = entry.permalink
-      ? `[commento originale](${entry.permalink})`
-      : 'commento originale';
+      ? `[commento](${entry.permalink})`
+      : 'commento';
     lines.push(
       input.showAuthor && entry.author
-        ? `**u/${entry.author}** · ${link}`
-        : `**${link}**`
+        ? `I moderatori hanno pinnato un ${link} di [u/${entry.author}](/user/${entry.author}/):`
+        : `I moderatori hanno pinnato un ${link}:`
     );
     lines.push('', quoteMarkdown(truncate(entry.body, 2000)));
     return lines.join('\n');
   });
   const parts = [
     fillTemplate(input.header.trim(), values),
-    blocks.join('\n\n---\n\n'),
+    blocks.join('\n\n'),
     fillTemplate(input.footer.trim(), values),
   ].filter((part) => part.length > 0);
   return parts.join('\n\n');

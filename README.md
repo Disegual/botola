@@ -40,7 +40,7 @@ Moderator-only menu actions use confirmation forms:
 
 ### Highlighted comments
 
-Moderator-only comment menu actions (**Metti in evidenza…** / **Rimuovi dall'evidenza…**) collect multiple comments from multiple people in the same post into one distinguished sticky comment maintained by the bot. Each block shows an optional moderator note above the quote, the author (configurable), a link to the original comment, and the quoted text, in the order comments were added. Duplicates are rejected and a configurable per-post maximum applies. Removing the last highlighted comment deletes the sticky. If a highlighted comment is edited, its block is updated; if it is deleted, removed, or marked as spam, its block is removed. Header and footer texts support `{count}` and `{subreddit}` placeholders, and the sticky can be locked. No post flair is applied.
+Moderator-only comment menu actions (**Metti in evidenza…** / **Rimuovi dall'evidenza…**) collect multiple comments from multiple people in the same post into one distinguished sticky comment maintained by the bot. Each block reads "I moderatori hanno pinnato un [commento](permalink) di [u/author](/user/author/):" followed by the quoted text (author part omitted when `spotlightShowAuthor` is off), with an optional moderator note above the block, in the order comments were added; blocks are separated by a blank line, with no title or separators by default. Duplicates are rejected and a configurable per-post maximum applies. Removing the last highlighted comment deletes the sticky. If a highlighted comment is edited, its block is updated; if it is deleted, removed, or marked as spam, its block is removed. Header and footer texts support `{count}` and `{subreddit}` placeholders, and the sticky can be locked. No post flair is applied.
 
 ### Health check and shadow log
 
@@ -152,7 +152,7 @@ Settings are organized into seven groups with 75 fields. Setting keys are listed
 | `spotlightMaxComments` | Maximum highlighted comments per post. | `10` |
 | `spotlightShowAuthor` | Show the author of each quoted comment. | `true` |
 | `spotlightLockSticky` | Lock the highlighted-comments sticky. | `true` |
-| `spotlightHeader` | Opening text of the sticky; supports `{count}` and `{subreddit}`. | `📌 **Commenti in evidenza**` |
+| `spotlightHeader` | Optional opening text of the sticky; supports `{count}` and `{subreddit}`. | _(empty)_ |
 | `spotlightFooter` | Closing text of the sticky; supports `{count}` and `{subreddit}`. | _(empty)_ |
 
 ### Content
@@ -209,6 +209,10 @@ npm test        # typecheck + lint + unit tests + config check + build
 Built with Devvit Web (`@devvit/web` 0.15.8), Vite, and ESLint. Unit tests cover the pure logic in `src/core/`. The config check verifies that settings, defaults, and endpoints declared in `devvit.json` match the code and that every module defaults to off.
 
 ## Changelog
+
+### v0.0.8 — 2026-12-22
+
+- Highlighted-comment sticky format simplified: each block is "I moderatori hanno pinnato un [commento](permalink) di [u/author](/user/author/):" plus the quoted text, blocks separated by a blank line, no title/bold/separators; `spotlightHeader` now defaults to empty (header/footer remain configurable).
 
 ### v0.0.7 — 2026-12-22
 

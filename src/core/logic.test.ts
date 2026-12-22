@@ -605,32 +605,56 @@ test('commenti in evidenza: più autori, duplicati, limite, rimozione', () => {
   assert.equal(over.status, 'max');
   assert.equal(over.entries.length, 2);
 
+  // Formato esatto, header/footer vuoti: niente titolo, niente
+  // separatori, blocchi separati da riga vuota.
   const text = buildSpotlightText({
     entries: result.entries,
-    header: '📌 **Commenti in evidenza** ({count} su r/{subreddit})',
+    header: '',
+    footer: '',
+    subreddit: 'VintedItalia',
+    showAuthor: true,
+  });
+  assert.equal(
+    text,
+    '*Nota dei moderatori: Da leggere*\n' +
+      '\n' +
+      'I moderatori hanno pinnato un [commento](https://www.reddit.com/r/VintedItalia/comments/p/x/t1_a/) di [u/mario](/user/mario/):\n' +
+      '\n' +
+      '> Testo di mario\n' +
+      '> seconda riga\n' +
+      '\n' +
+      'I moderatori hanno pinnato un [commento](https://www.reddit.com/r/VintedItalia/comments/p/x/t1_b/) di [u/luisa](/user/luisa/):\n' +
+      '\n' +
+      '> Testo di luisa\n' +
+      '> seconda riga'
+  );
+  assert.ok(!text.includes('---'));
+  assert.ok(!text.includes('**'));
+
+  // Header/footer configurati restano in cima/fondo con placeholder.
+  const framed = buildSpotlightText({
+    entries: result.entries,
+    header: 'Inizio ({count} su r/{subreddit})',
     footer: 'Fine {count}',
     subreddit: 'VintedItalia',
     showAuthor: true,
   });
-  assert.ok(text.startsWith('📌 **Commenti in evidenza** (2 su r/VintedItalia)'));
-  assert.ok(text.includes('*Nota dei mod: Da leggere*'));
-  assert.ok(text.includes('**u/mario** · [commento originale]('));
-  assert.ok(text.includes('> Testo di mario\n> seconda riga'));
-  assert.ok(text.includes('\n\n---\n\n'));
-  assert.ok(text.includes('**u/luisa**'));
-  assert.ok(text.endsWith('Fine 2'));
-  // Ordine di aggiunta preservato.
-  assert.ok(text.indexOf('u/mario') < text.indexOf('u/luisa'));
+  assert.ok(framed.startsWith('Inizio (2 su r/VintedItalia)\n\n'));
+  assert.ok(framed.endsWith('\n\nFine 2'));
 
   const hidden = buildSpotlightText({
     entries: result.entries,
-    header: 'H',
+    header: '',
     footer: '',
     subreddit: 'VintedItalia',
     showAuthor: false,
   });
   assert.ok(!hidden.includes('u/mario'));
-  assert.ok(hidden.includes('**[commento originale]('));
+  assert.ok(
+    hidden.startsWith(
+      '*Nota dei moderatori: Da leggere*\n\nI moderatori hanno pinnato un [commento](https://www.reddit.com/r/VintedItalia/comments/p/x/t1_a/):\n\n> Testo di mario'
+    )
+  );
 
   const removed = removeSpotlightEntry(result.entries, 't1_a');
   assert.equal(removed.removed, true);

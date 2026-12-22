@@ -246,7 +246,7 @@ export async function menuSpotlightAdd(
           {
             type: 'paragraph',
             name: 'note',
-            label: 'Nota dei mod (opzionale)',
+            label: 'Nota dei moderatori (opzionale)',
             helpText: 'Mostrata sopra la citazione nel commento in evidenza.',
             required: false,
           },

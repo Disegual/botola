@@ -162,7 +162,7 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   spotlightMaxComments: 10,
   spotlightShowAuthor: true,
   spotlightLockSticky: true,
-  spotlightHeader: '📌 **Commenti in evidenza**',
+  spotlightHeader: '',
   spotlightFooter: '',
   lockRemovedMode: 'off',
   lockRemovedReadLogs: true,
