@@ -93,17 +93,16 @@ export async function menuMop(bot: BotSettings, request: MenuItemRequest): Promi
       form: {
         title: 'Comment Mop — rimozione/lock in massa',
         description:
-          request.location === 'post'
-            ? 'Agisce su tutti i commenti di questo post.'
-            : 'Agisce sui commenti sotto questo commento.',
+          (request.location === 'post'
+            ? 'Agisce su tutti i commenti di questo post. '
+            : 'Agisce sui commenti sotto questo commento. ') +
+          'Salta sempre i commenti distinguished e quelli già rimossi e lockati.',
         acceptLabel: 'Esegui Mop',
         cancelLabel: 'Annulla',
         fields: [
           targetField(request.targetId),
           { type: 'boolean', name: 'remove', label: 'Rimuovi commenti', defaultValue: bot.mopDefaultRemove },
           { type: 'boolean', name: 'lock', label: 'Lock commenti', defaultValue: bot.mopDefaultLock },
-          { type: 'boolean', name: 'skipDistinguished', label: 'Salta commenti distinguished (mod)', defaultValue: bot.mopSkipDistinguished },
-          { type: 'boolean', name: 'skipAlreadyActioned', label: 'Salta già rimossi e lockati', defaultValue: bot.mopSkipAlreadyActioned },
           {
             type: 'number',
             name: 'maxComments',
@@ -127,7 +126,7 @@ export async function menuVoice(bot: BotSettings, request: MenuItemRequest): Pro
       form: {
         title: 'Voce dei mod / risposta ufficiale',
         description:
-          'Commento ufficiale del team (account del bot), senza rimuovere il contenuto. Unifica Voice of mods e Reason without Removal.',
+          'Commento ufficiale del team, senza rimuovere il contenuto.',
         acceptLabel: 'Pubblica commento ufficiale',
         cancelLabel: 'Annulla',
         fields: [
@@ -183,7 +182,7 @@ export async function menuRapidRemover(
       form: {
         title: 'Rapid Remover — rimuovi con motivo',
         description:
-          'Rimuove il contenuto e lascia un commento sticky bloccato con header/footer delle settings. Come l\'app attuale usa i motivi nativi del subreddit (fallback "Nessuno").',
+          'Rimuove il contenuto e lascia un commento sticky bloccato col motivo.',
         acceptLabel: 'Rimuovi',
         cancelLabel: 'Annulla',
         fields: [
@@ -194,8 +193,7 @@ export async function menuRapidRemover(
                   type: 'select' as const,
                   name: 'removalReasonId',
                   label: 'Motivo nativo del subreddit',
-                  helpText:
-                    'Saved removal reasons nativi (useExistingRemovalReasons). Il testo libero sotto, se compilato, ha precedenza.',
+                  helpText: 'Il testo libero sotto, se compilato, ha precedenza.',
                   options: [
                     {
                       label: `${bot.rapidRemoverRemovalReasonFallback} (nessun motivo nativo)`,
@@ -222,9 +220,7 @@ export async function menuRapidRemover(
           {
             type: 'boolean',
             name: 'lockTarget',
-            label: isPost
-              ? 'Lock del post rimosso (lockRemoved)'
-              : 'Lock del commento rimosso (lockRemovedComments)',
+            label: isPost ? 'Lock del post rimosso' : 'Lock del commento rimosso',
             defaultValue: isPost
               ? bot.rapidRemoverLockRemoved
               : bot.rapidRemoverLockRemovedComments,
@@ -234,12 +230,6 @@ export async function menuRapidRemover(
             name: 'stickyComment',
             label: 'Commento sticky bloccato col motivo',
             defaultValue: bot.rapidRemoverStickyComment,
-          },
-          {
-            type: 'boolean',
-            name: 'sendMessage',
-            label: 'Invia anche messaggio all’autore (modmail come subreddit)',
-            defaultValue: bot.rapidRemoverPmDefault,
           },
           confirmField('voglio rimuovere questo contenuto'),
         ],
@@ -398,8 +388,9 @@ export async function formMop(bot: BotSettings, values: FormValues): Promise<UiR
   const options = {
     remove: boolValue(values, 'remove', bot.mopDefaultRemove),
     lock: boolValue(values, 'lock', bot.mopDefaultLock),
-    skipDistinguished: boolValue(values, 'skipDistinguished', bot.mopSkipDistinguished),
-    skipAlreadyActioned: boolValue(values, 'skipAlreadyActioned', bot.mopSkipAlreadyActioned),
+    // Comportamento fisso: non disattivabile da impostazioni o form.
+    skipDistinguished: true,
+    skipAlreadyActioned: true,
     maxComments: Math.min(1000, numberValue(values, 'maxComments', bot.mopMaxComments)),
   };
   if (!options.remove && !options.lock) return toast('Seleziona almeno rimozione o lock.');
@@ -506,7 +497,6 @@ export async function formRapidRemover(
     isPost ? bot.rapidRemoverLockRemoved : bot.rapidRemoverLockRemovedComments
   );
   const stickyComment = boolValue(values, 'stickyComment', bot.rapidRemoverStickyComment);
-  const sendMessage = boolValue(values, 'sendMessage', bot.rapidRemoverPmDefault);
 
   // Recupera autore/permalink/post prima della rimozione.
   let author: string;
@@ -540,7 +530,7 @@ export async function formRapidRemover(
   });
 
   if (mode === 'shadow') {
-    const detail = `Avrei rimosso ${targetId} di u/${author} (motivo=${resolved.source}${resolved.title ? ` "${resolved.title}"` : ''}, spam=${asSpam}, lock=${lockTarget}, sticky=${stickyComment}, messaggio=${sendMessage}): ${truncate(message, 300)}`;
+    const detail = `Avrei rimosso ${targetId} di u/${author} (motivo=${resolved.source}${resolved.title ? ` "${resolved.title}"` : ''}, spam=${asSpam}, lock=${lockTarget}, sticky=${stickyComment}): ${truncate(message, 300)}`;
     await recordShadow(bot, { module: 'manualActions', action: 'rapid-remover', targetId, detail });
     return toast(`[Shadow] ${detail}`);
   }
@@ -560,16 +550,7 @@ export async function formRapidRemover(
       await comment.distinguish(true);
       await comment.lock();
     }
-    if (sendMessage && author) {
-      await reddit.modMail.createConversation({
-        subredditName: subredditName(),
-        subject: truncate(`Contenuto rimosso su r/${subredditName()}`, 100),
-        body: message,
-        to: `u/${author}`,
-        isAuthorHidden: true,
-      });
-    }
-    return toast(`Contenuto rimosso${stickyComment ? ' con commento sticky' : ''}${sendMessage ? ' e messaggio inviato' : ''}.`, 'success');
+    return toast(`Contenuto rimosso${stickyComment ? ' con commento sticky' : ''}.`, 'success');
   } catch (error) {
     await recordError('rapid-remover', error);
     return toast('Rimozione fallita o parziale: vedi log del bot / health check.');

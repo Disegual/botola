@@ -12,7 +12,7 @@ import {
  * `npm run check:config`).
  */
 export interface BotSettings {
-  // Core
+  // Generale
   coreMode: Mode;
   shadowLogMaxEntries: number;
   contentCacheTtlDays: number;
@@ -27,10 +27,12 @@ export interface BotSettings {
   webhookModActivity: string;
   webhookAbuse: string;
   webhookModmail: string;
+  modmailIncludeOutgoing: boolean;
+  modmailIgnoreAuthors: string[];
   discordPingText: string;
   discordIncludeBody: boolean;
   discordBodyMaxChars: number;
-  // Admin Tattler (gruppo notifiche)
+  // Azioni Admin
   adminTattlerMode: Mode;
   adminTattlerModmail: boolean;
   adminTattlerDiscord: boolean;
@@ -38,13 +40,10 @@ export interface BotSettings {
   adminTattlerAddModNote: boolean;
   adminTattlerProtectModRemovals: boolean;
   adminTattlerProtectWindowDays: number;
-  adminTattlerReadLogs: boolean;
   // Azioni mod manuali
   manualActionsMode: Mode;
   mopDefaultRemove: boolean;
   mopDefaultLock: boolean;
-  mopSkipDistinguished: boolean;
-  mopSkipAlreadyActioned: boolean;
   mopMaxComments: number;
   voiceDefaultPin: boolean;
   voiceDefaultLock: boolean;
@@ -52,7 +51,6 @@ export interface BotSettings {
   rapidRemoverHeader: string;
   rapidRemoverFooter: string;
   rapidRemoverStickyComment: boolean;
-  rapidRemoverPmDefault: boolean;
   rapidRemoverLockRemoved: boolean;
   rapidRemoverLockRemovedComments: boolean;
   rapidRemoverUseExistingRemovalReasons: boolean;
@@ -75,37 +73,18 @@ export interface BotSettings {
   stickyMaxAgeDays: number;
   stickyLockOnArchive: boolean;
   stickyUnstickyOnArchive: boolean;
-  // Modqueue / modmail
+  // Report prioritari
   reportsPrioritizerMode: Mode;
   reportsKeywords: string[];
   reportsNotifyModmail: boolean;
   reportsNotifyDiscord: boolean;
   reportsCooldownMinutes: number;
-  modqueueMode: Mode;
-  prunerRemoveShadowbanned: boolean;
-  prunerRemoveSuspended: boolean;
-  prunerRemoveDeleted: boolean;
-  prunerLock: boolean;
-  modmailMode: Mode;
-  modmailYaml: string;
-  modmailIncludeOutgoing: boolean;
-  modmailIgnoreAuthors: string[];
-  // Anti-bot (v2 predisposto)
-  antibotMode: Mode;
-  evasionBanMessage: string;
-  hiveSubreddits: string;
-  // Community (v3 predisposto)
-  communityMode: Mode;
-  subscriberGoalTarget: number;
-  statsWikiPage: string;
 }
 
 export const DEFAULT_REPORT_KEYWORDS =
   'truffa, truffe, scam, spam, insulti, offese, vietati, phishing, doxxing, dati personali, minacce, molestie, link sospetto, fuori piattaforma, account rubato';
 
-// Testi esatti recuperati dalle settings di Rapid Remover il 2026-12-16.
-// Il FooterExisting attuale ha un "^" finale in più (probabile typo):
-// NON replicato.
+// Testi predefiniti del messaggio di rimozione.
 export const DEFAULT_REMOVAL_HEADER =
   'Ciao {{author}}, grazie per aver partecipato a r/{{subreddit}}. Il tuo {{kind}} è stato rimosso per questo motivo:';
 export const DEFAULT_REMOVAL_FOOTER =
@@ -125,6 +104,8 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   webhookModActivity: '',
   webhookAbuse: '',
   webhookModmail: '',
+  modmailIncludeOutgoing: true,
+  modmailIgnoreAuthors: 'AutoModerator, modmail-userinfo',
   discordPingText: '',
   discordIncludeBody: true,
   discordBodyMaxChars: 500,
@@ -135,12 +116,9 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   adminTattlerAddModNote: true,
   adminTattlerProtectModRemovals: true,
   adminTattlerProtectWindowDays: 30,
-  adminTattlerReadLogs: false,
   manualActionsMode: 'off',
   mopDefaultRemove: true,
   mopDefaultLock: true,
-  mopSkipDistinguished: true,
-  mopSkipAlreadyActioned: true,
   mopMaxComments: 200,
   voiceDefaultPin: true,
   voiceDefaultLock: true,
@@ -148,7 +126,6 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   rapidRemoverHeader: DEFAULT_REMOVAL_HEADER,
   rapidRemoverFooter: DEFAULT_REMOVAL_FOOTER,
   rapidRemoverStickyComment: true,
-  rapidRemoverPmDefault: false,
   rapidRemoverLockRemoved: true,
   rapidRemoverLockRemovedComments: true,
   rapidRemoverUseExistingRemovalReasons: true,
@@ -175,21 +152,6 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   reportsNotifyModmail: true,
   reportsNotifyDiscord: true,
   reportsCooldownMinutes: 60,
-  modqueueMode: 'off',
-  prunerRemoveShadowbanned: true,
-  prunerRemoveSuspended: true,
-  prunerRemoveDeleted: true,
-  prunerLock: false,
-  modmailMode: 'off',
-  modmailYaml: '',
-  modmailIncludeOutgoing: true,
-  modmailIgnoreAuthors: 'AutoModerator, modmail-userinfo',
-  antibotMode: 'off',
-  evasionBanMessage: '',
-  hiveSubreddits: '',
-  communityMode: 'off',
-  subscriberGoalTarget: 0,
-  statsWikiPage: 'sub-stats-bot',
 };
 
 /** Appiattisce settings annidate per gruppo in una mappa nome -> valore. */
@@ -244,6 +206,8 @@ export function parseSettings(rawInput: unknown): BotSettings {
     webhookModActivity: str(raw, 'webhookModActivity').trim(),
     webhookAbuse: str(raw, 'webhookAbuse').trim(),
     webhookModmail: str(raw, 'webhookModmail').trim(),
+    modmailIncludeOutgoing: bool(raw, 'modmailIncludeOutgoing'),
+    modmailIgnoreAuthors: parseKeywords(str(raw, 'modmailIgnoreAuthors')),
     discordPingText: str(raw, 'discordPingText'),
     discordIncludeBody: bool(raw, 'discordIncludeBody'),
     discordBodyMaxChars: Math.min(2000, Math.max(0, num(raw, 'discordBodyMaxChars'))),
@@ -254,12 +218,9 @@ export function parseSettings(rawInput: unknown): BotSettings {
     adminTattlerAddModNote: bool(raw, 'adminTattlerAddModNote'),
     adminTattlerProtectModRemovals: bool(raw, 'adminTattlerProtectModRemovals'),
     adminTattlerProtectWindowDays: Math.max(0, num(raw, 'adminTattlerProtectWindowDays')),
-    adminTattlerReadLogs: bool(raw, 'adminTattlerReadLogs'),
     manualActionsMode: mode(raw, 'manualActionsMode'),
     mopDefaultRemove: bool(raw, 'mopDefaultRemove'),
     mopDefaultLock: bool(raw, 'mopDefaultLock'),
-    mopSkipDistinguished: bool(raw, 'mopSkipDistinguished'),
-    mopSkipAlreadyActioned: bool(raw, 'mopSkipAlreadyActioned'),
     mopMaxComments: Math.min(1000, Math.max(1, num(raw, 'mopMaxComments'))),
     voiceDefaultPin: bool(raw, 'voiceDefaultPin'),
     voiceDefaultLock: bool(raw, 'voiceDefaultLock'),
@@ -267,7 +228,6 @@ export function parseSettings(rawInput: unknown): BotSettings {
     rapidRemoverHeader: str(raw, 'rapidRemoverHeader'),
     rapidRemoverFooter: str(raw, 'rapidRemoverFooter'),
     rapidRemoverStickyComment: bool(raw, 'rapidRemoverStickyComment'),
-    rapidRemoverPmDefault: bool(raw, 'rapidRemoverPmDefault'),
     rapidRemoverLockRemoved: bool(raw, 'rapidRemoverLockRemoved'),
     rapidRemoverLockRemovedComments: bool(raw, 'rapidRemoverLockRemovedComments'),
     rapidRemoverUseExistingRemovalReasons: bool(raw, 'rapidRemoverUseExistingRemovalReasons'),
@@ -294,20 +254,5 @@ export function parseSettings(rawInput: unknown): BotSettings {
     reportsNotifyModmail: bool(raw, 'reportsNotifyModmail'),
     reportsNotifyDiscord: bool(raw, 'reportsNotifyDiscord'),
     reportsCooldownMinutes: Math.max(1, num(raw, 'reportsCooldownMinutes')),
-    modqueueMode: mode(raw, 'modqueueMode'),
-    prunerRemoveShadowbanned: bool(raw, 'prunerRemoveShadowbanned'),
-    prunerRemoveSuspended: bool(raw, 'prunerRemoveSuspended'),
-    prunerRemoveDeleted: bool(raw, 'prunerRemoveDeleted'),
-    prunerLock: bool(raw, 'prunerLock'),
-    modmailMode: mode(raw, 'modmailMode'),
-    modmailYaml: str(raw, 'modmailYaml'),
-    modmailIncludeOutgoing: bool(raw, 'modmailIncludeOutgoing'),
-    modmailIgnoreAuthors: parseKeywords(str(raw, 'modmailIgnoreAuthors')),
-    antibotMode: mode(raw, 'antibotMode'),
-    evasionBanMessage: str(raw, 'evasionBanMessage'),
-    hiveSubreddits: str(raw, 'hiveSubreddits'),
-    communityMode: mode(raw, 'communityMode'),
-    subscriberGoalTarget: Math.max(0, num(raw, 'subscriberGoalTarget')),
-    statsWikiPage: str(raw, 'statsWikiPage'),
   };
 }

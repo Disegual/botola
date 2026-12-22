@@ -47,13 +47,12 @@ import {
   readCachedContent,
   recordError,
   recordHealth,
-  recordShadow,
   subredditName,
 } from './state.js';
 
 /**
  * Dispatcher unico per trigger. Ordine moduli definito:
- * cache contenuti -> automazioni contenuto (lock/sort) -> admin tattler ->
+ * cache contenuti -> automazioni contenuto (lock/sort) -> azioni Admin ->
  * notifiche Discord. Ogni modulo rispetta mode off/shadow/live e
  * idempotenza Redis; un errore in un modulo non blocca gli altri.
  */
@@ -578,7 +577,7 @@ export async function onModAction(
     }
   });
 
-  // 2) Lock Removed Posts via modlog.
+  // 2) Contenuti rimossi via modlog.
   if (bot.lockRemovedReadLogs && LOCK_ACTIONS[action] && targetId) {
     const mapping = LOCK_ACTIONS[action]!;
     await safely('lock-removed-modaction', () =>
@@ -586,7 +585,7 @@ export async function onModAction(
     );
   }
 
-  // 3) Admin Tattler + Protect Mod Removals.
+  // 3) Azioni Admin + protezione rimozioni mod.
   const admin = isAdminAction({
     action,
     moderatorName: actor,
@@ -789,15 +788,8 @@ export async function onModMail(
       }
     )
   );
-  // Modmail Automator/Assistant/User Summary: modulo v2 predisposto.
-  if (moduleMode(bot, 'modmail') === 'shadow') {
-    await recordShadow(bot, {
-      module: 'modmail',
-      action: 'modmail-v2',
-      targetId: event.conversationId,
-      detail: 'Modulo modmail v2 non ancora implementato: nessuna azione.',
-    });
-  }
+  // Il feed modmail segue la modalità Notifiche Discord: notifyOnce/
+  // notifyDiscord registrano già l'eventuale azione shadow.
 }
 
 /* ---------------------------------------------------------------- scheduler */
@@ -836,11 +828,11 @@ async function setStickyTracked(
 }
 
 /**
- * Pinned Thread Archiver, semantica reale recuperata: i thread pinnati
+ * Archiver megathread: i thread pinnati
  * con flair esatto MegaThread* o titolo "[MegaThread]" vengono bloccati
  * quando non sono più pinnati e sbloccati se tornano pinnati
- * (unlockWhenPinned). Niente età, salvo opzione aggiuntiva OFF di default.
- * Il tracking sticky arriva da onModAction (sticky/unsticky) e dagli
+ * se l'opzione è attiva. L'età massima è disattivata di default.
+ * Il tracking arriva dalle azioni mod e dagli
  * highlight correnti; un thread mai visto pinnato non viene mai lockato
  * a freddo.
  */

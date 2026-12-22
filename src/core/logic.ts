@@ -33,25 +33,17 @@ export type ModuleId =
   | 'lockRemoved'
   | 'commentSort'
   | 'stickyArchiver'
-  | 'reportsPrioritizer'
-  | 'modqueue'
-  | 'modmail'
-  | 'antibot'
-  | 'community';
+  | 'reportsPrioritizer';
 
 export const MODULE_LABELS: Record<ModuleId, string> = {
-  core: 'Core (interruttore generale)',
-  discordFeeds: 'Feed Discord',
-  adminTattler: 'Admin Tattler',
-  manualActions: 'Azioni mod manuali (Mop / Voce dei mod / Rapid Remover)',
-  lockRemoved: 'Lock Removed Posts',
-  commentSort: 'Comment Sort',
-  stickyArchiver: 'Pinned Thread Archiver',
-  reportsPrioritizer: 'Reports Prioritizer',
-  modqueue: 'Modqueue (v2, predisposto)',
-  modmail: 'Modmail (v2, predisposto)',
-  antibot: 'Anti-bot Evasion/Hive (v2, predisposto)',
-  community: 'Community/statistiche (v3, predisposto)',
+  core: 'Generale',
+  discordFeeds: 'Notifiche Discord',
+  adminTattler: 'Azioni Admin',
+  manualActions: 'Azioni mod manuali',
+  lockRemoved: 'Contenuti rimossi',
+  commentSort: 'Ordinamento commenti',
+  stickyArchiver: 'Archiver megathread',
+  reportsPrioritizer: 'Report prioritari',
 };
 
 /** Chiave settings della modalità per ciascun modulo. */
@@ -64,10 +56,6 @@ export const MODULE_MODE_SETTING: Record<ModuleId, string> = {
   commentSort: 'commentSortMode',
   stickyArchiver: 'stickyArchiverMode',
   reportsPrioritizer: 'reportsPrioritizerMode',
-  modqueue: 'modqueueMode',
-  modmail: 'modmailMode',
-  antibot: 'antibotMode',
-  community: 'communityMode',
 };
 
 /* ------------------------------------------------------------------ testo */
@@ -145,7 +133,7 @@ export function cooldownBucket(nowMs: number, cooldownMinutes: number): number {
   return Math.floor(nowMs / windowMs);
 }
 
-/* ------------------------------------------------------- Lock Removed Posts */
+/* ------------------------------------------------------- Contenuti rimossi */
 
 export type LockEventKind = 'removed' | 'spam' | 'deleted' | 'approved';
 export type LockDecision = 'lock' | 'unlock' | 'none';
@@ -173,7 +161,7 @@ export function lockDecision(
   return options.lockRemovedComments ? 'lock' : 'none';
 }
 
-/* ------------------------------------------------------------- Comment Sort */
+/* ------------------------------------------------------------- Ordinamento commenti */
 
 export const SUGGESTED_SORTS = [
   'BLANK',
@@ -206,16 +194,12 @@ export function sortDecision(input: {
   return normalizeText(input.flairText ?? '').includes(filter);
 }
 
-/* ---------------------------------------------------- Pinned Thread Archiver */
+/* ---------------------------------------------------- Archiver megathread */
 
 /**
- * Semantica reale dell'app attuale (settings recuperate 2026-12-16):
- * NON è a età. I thread pinnati che matchano flairText esatto
- * ("MegaThread, Megathread, megathread, MEGATHREAD") o titleKeywords
- * ("[MegaThread]") vengono bloccati quando non sono più pinnati e
- * sbloccati se tornano pinnati (unlockWhenPinned ON,
- * archiveAllPinnedThreads OFF). L'età massima resta solo un'opzione
- * aggiuntiva nostra, OFF di default (maxAgeDays = 0).
+ * I thread pinnati con flair o titolo corrispondente vengono bloccati
+ * quando non sono più pinnati e sbloccati se tornano pinnati, se
+ * l'opzione è attiva. L'età massima è disattivata di default.
  */
 
 /** Lista separata da virgola, valori esatti (niente normalizzazione). */
@@ -275,7 +259,7 @@ export function archiverDecision(input: ArchiverInput): {
 } {
   const none = (reason: string) => ({ action: 'none' as const, archive: false, reason });
 
-  // Tornato pinnato: sblocca (unlockWhenPinned), se era stato archiviato
+  // Tornato pinnato: sblocca se era stato archiviato
   // da noi o è un thread che matchiamo.
   if (input.currentlyPinned && input.locked && input.unlockWhenPinned) {
     if (input.trackedState === 'archived' || input.matches) {
@@ -313,7 +297,7 @@ export function archiverDecision(input: ArchiverInput): {
   return none('ancora pinnato');
 }
 
-/* ------------------------------------------------------------ Admin Tattler */
+/* ------------------------------------------------------------ Azioni Admin */
 
 /** Azioni modlog che, se fatte da un non-moderatore, indicano un Admin Reddit. */
 export const ADMIN_RELEVANT_ACTIONS = new Set([
@@ -478,11 +462,8 @@ export interface RemovalReasonOption {
 }
 
 /**
- * Risolve il motivo Rapid Remover come l'app attuale
- * (useExistingRemovalReasons ON, motivi app vuoti, fallback "Nessuno"):
- * testo libero del mod > messaggio del motivo nativo selezionato >
- * fallback. Il messaggio nativo può contenere placeholder {{author}} ecc.:
- * vengono risolti da buildRemovalText.
+ * Risolve il motivo Rapid Remover: testo libero del mod, poi messaggio
+ * del motivo salvato selezionato, infine motivo di riserva.
  */
 export function resolveRemovalReason(input: {
   freeText: string;

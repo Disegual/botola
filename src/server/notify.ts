@@ -27,7 +27,7 @@ export interface DiscordNotification {
   url?: string | undefined;
   color?: number;
   fields?: { name: string; value: string; inline?: boolean }[] | undefined;
-  /** Webhook alternativo (es. Admin Tattler dedicato). */
+  /** Webhook alternativo (es. Azioni Admin dedicato). */
   webhookOverride?: string | undefined;
   /** Chiave idempotenza già prenotata dal chiamante, se presente. */
   dedupeKey?: string | undefined;
