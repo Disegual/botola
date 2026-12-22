@@ -494,6 +494,7 @@ export interface RapidRemoverPreferences {
   distinguishReasonComment?: boolean | undefined;
   addModNote?: boolean | undefined;
   editBeforeAdding?: boolean | undefined;
+  asSpam?: boolean | undefined;
 }
 
 export interface RapidRemoverDefaults {
@@ -503,6 +504,7 @@ export interface RapidRemoverDefaults {
   distinguishReasonComment: boolean;
   addModNote: boolean;
   editBeforeAdding: boolean;
+  asSpam: boolean;
 }
 
 function firstBoolean(
@@ -534,6 +536,7 @@ export function resolveRapidRemoverDefaults(input: {
         stickyReasonComment?: boolean | undefined;
         distinguishReasonComment?: boolean | undefined;
         addModNote?: boolean | undefined;
+        asSpam?: boolean | undefined;
       }
     | undefined;
 }): RapidRemoverDefaults {
@@ -569,6 +572,7 @@ export function resolveRapidRemoverDefaults(input: {
       false
     ),
     editBeforeAdding: firstBoolean(prefs.editBeforeAdding, false),
+    asSpam: firstBoolean(input.editOverrides?.asSpam, prefs.asSpam, false),
   };
 }
 

@@ -528,7 +528,7 @@ test('rimozione con doppio motivo: priorità default lock edit > preferenze > se
   // Solo settings: post OFF, commento ON, commento motivo ON.
   assert.deepEqual(
     resolveRapidRemoverDefaults({ isPost: true, settings }),
-    { lockTarget: false, lockReasonComment: true, stickyReasonComment: true, distinguishReasonComment: true, addModNote: false, editBeforeAdding: false }
+    { lockTarget: false, lockReasonComment: true, stickyReasonComment: true, distinguishReasonComment: true, addModNote: false, editBeforeAdding: false, asSpam: false }
   );
   assert.equal(
     resolveRapidRemoverDefaults({ isPost: false, settings }).lockTarget,
@@ -543,7 +543,7 @@ test('rimozione con doppio motivo: priorità default lock edit > preferenze > se
   };
   assert.deepEqual(
     resolveRapidRemoverDefaults({ isPost: true, settings, preferences: prefs }),
-    { lockTarget: true, lockReasonComment: false, stickyReasonComment: true, distinguishReasonComment: true, addModNote: false, editBeforeAdding: true }
+    { lockTarget: true, lockReasonComment: false, stickyReasonComment: true, distinguishReasonComment: true, addModNote: false, editBeforeAdding: true, asSpam: false }
   );
   assert.equal(
     resolveRapidRemoverDefaults({ isPost: false, settings, preferences: prefs })
@@ -558,7 +558,7 @@ test('rimozione con doppio motivo: priorità default lock edit > preferenze > se
       preferences: prefs,
       editOverrides: { lockTarget: false, lockReasonComment: true },
     }),
-    { lockTarget: false, lockReasonComment: true, stickyReasonComment: true, distinguishReasonComment: true, addModNote: false, editBeforeAdding: true }
+    { lockTarget: false, lockReasonComment: true, stickyReasonComment: true, distinguishReasonComment: true, addModNote: false, editBeforeAdding: true, asSpam: false }
   );
 });
 

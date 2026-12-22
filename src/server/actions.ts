@@ -296,6 +296,12 @@ export async function menuRapidPreferences(
           },
           {
             type: 'boolean',
+            name: 'asSpam',
+            label: 'Rimuovi come spam (predefinito)',
+            defaultValue: postDefaults.asSpam,
+          },
+          {
+            type: 'boolean',
             name: 'clearAuthorCache',
             label: 'Azzera cache riepiloghi autore',
             helpText: 'Solo se i riepiloghi autore mostrano dati vecchi.',
@@ -328,6 +334,7 @@ export async function formRapidPreferences(
     distinguishReasonComment: boolValue(values, 'distinguishReasonComment', true),
     addModNote: boolValue(values, 'addModNote', bot.rapidRemoverAddModNoteDefault),
     editBeforeAdding: boolValue(values, 'editBeforeAdding', false),
+    asSpam: boolValue(values, 'asSpam', false),
   };
   await redis.set(rapidPrefsKey(username), JSON.stringify(prefs));
   if (boolValue(values, 'clearAuthorCache', false)) {
@@ -461,6 +468,7 @@ interface RapidTarget {
   author: string;
   permalink: string;
   postId: T3;
+  preview: string;
 }
 
 async function fetchRapidTarget(targetId: string): Promise<RapidTarget> {
@@ -472,6 +480,7 @@ async function fetchRapidTarget(targetId: string): Promise<RapidTarget> {
       author: post.authorName,
       permalink: redditPermalink(post.permalink),
       postId: post.id,
+      preview: post.title,
     };
   }
   const comment = await reddit.getCommentById(targetId as T1);
@@ -481,6 +490,7 @@ async function fetchRapidTarget(targetId: string): Promise<RapidTarget> {
     author: comment.authorName,
     permalink: redditPermalink(comment.permalink),
     postId: comment.postId,
+    preview: comment.body,
   };
 }
 
@@ -537,40 +547,42 @@ export async function menuRapidRemover(
     showForm: {
       name: 'rapidRemoverForm',
       form: {
-        title: 'Rimuovi con doppio motivo',
+        title: target.isPost
+          ? 'Rimuovi post con motivo/i'
+          : 'Rimuovi commento con motivo/i',
         description:
+          `${truncate(target.preview.replace(/\s+/g, ' ').trim(), 180)}\n` +
           `${summary}\n\n` +
           (mode === 'live'
-            ? 'Il contenuto verrà rimosso solo quando confermi. Scegli uno ' +
+            ? 'Il contenuto verrà rimosso solo quando invii. Scegli uno ' +
               'o più motivi: il commento col motivo è l’unica consegna ' +
-              '(niente DM). Annullando non succede niente. Senza motivi, ' +
-              'il contenuto viene rimosso senza commento motivo.'
+              '(niente DM). Senza motivi selezionati e senza motivo ' +
+              'personalizzato, il contenuto viene rimosso senza commento ' +
+              'motivo. Annullando non succede niente.'
             : '[Shadow] Nessuna rimozione reale: verrà registrato soltanto ' +
-              'cosa sarebbe successo.'),
-        acceptLabel: 'Rimuovi e aggiungi motivi',
+              'cosa sarebbe successo. Senza motivi, in live il contenuto ' +
+              'verrebbe rimosso senza commento motivo.'),
+        acceptLabel: 'Aggiungi motivi selezionati',
         cancelLabel: 'Annulla',
         fields: [
-          targetField(target.targetId),
-          hiddenField('postId', 'Post (ID)', target.postId),
-          hiddenField('author', 'Autore', target.author || 'utente'),
-          hiddenField('permalink', 'Link contenuto', target.permalink),
-          hiddenField(
-            'reasonIds',
-            'Motivi disponibili',
-            JSON.stringify(nativeReasons.map((reason) => reason.id))
-          ),
-          ...nativeReasons.map((reason, index) => ({
-            type: 'boolean' as const,
-            name: `reason_${index}`,
-            label: truncate(reason.title, 100),
-            defaultValue: false,
-          })),
           {
-            type: 'paragraph',
-            name: 'customReason',
-            label: 'Motivo personalizzato',
-            helpText: 'Opzionale, si aggiunge ai motivi selezionati.',
-            required: false,
+            type: 'group',
+            label: 'Motivi di rimozione',
+            fields: [
+              ...nativeReasons.map((reason, index) => ({
+                type: 'boolean' as const,
+                name: `reason_${index}`,
+                label: truncate(reason.title, 100),
+                defaultValue: false,
+              })),
+              {
+                type: 'paragraph' as const,
+                name: 'customReason',
+                label: 'Motivo personalizzato',
+                placeholder: 'Aggiungi un motivo personalizzato…',
+                required: false,
+              },
+            ],
           },
           {
             type: 'boolean',
@@ -579,31 +591,6 @@ export async function menuRapidRemover(
             helpText: 'Apre un secondo form per modificare il messaggio.',
             defaultValue: defaults.editBeforeAdding,
           },
-          { type: 'boolean', name: 'asSpam', label: 'Rimuovi come spam', defaultValue: false },
-          {
-            type: 'boolean',
-            name: 'lockTarget',
-            label: target.isPost ? 'Lock del post rimosso' : 'Lock del commento rimosso',
-            defaultValue: defaults.lockTarget,
-          },
-          {
-            type: 'boolean',
-            name: 'lockReasonComment',
-            label: 'Lock commento col motivo',
-            defaultValue: defaults.lockReasonComment,
-          },
-          {
-            type: 'boolean',
-            name: 'stickyReasonComment',
-            label: 'Sticky commento col motivo',
-            defaultValue: defaults.stickyReasonComment,
-          },
-          {
-            type: 'boolean',
-            name: 'distinguishReasonComment',
-            label: 'Distinguish commento col motivo',
-            defaultValue: defaults.distinguishReasonComment,
-          },
           {
             type: 'boolean',
             name: 'addModNote',
@@ -611,7 +598,21 @@ export async function menuRapidRemover(
             helpText: 'Mod note nativa sull’autore con i motivi selezionati.',
             defaultValue: defaults.addModNote,
           },
-          confirmField('voglio rimuovere con questi motivi'),
+          {
+            type: 'group',
+            label: 'Dettagli',
+            fields: [
+              targetField(target.targetId),
+              hiddenField('postId', 'Post (ID)', target.postId),
+              hiddenField('author', 'Autore', target.author || 'utente'),
+              hiddenField('permalink', 'Link contenuto', target.permalink),
+              hiddenField(
+                'reasonIds',
+                'Motivi disponibili',
+                JSON.stringify(nativeReasons.map((reason) => reason.id))
+              ),
+            ],
+          },
         ],
       },
     },
@@ -941,9 +942,6 @@ export async function formRapidRemover(
   if (mode === 'off') return toast(OFF_TOAST);
   const targetId = stringValue(values, 'targetId');
   if (!/^t[13]_/.test(targetId)) return toast('Contenuto mancante.');
-  if (!boolValue(values, 'confirm', false)) {
-    return toast('Conferma mancante: nessuna azione, contenuto intatto.');
-  }
   const isPost = targetId.startsWith('t3_');
   const postId = stringValue(values, 'postId') as T3;
   const author = stringValue(values, 'author') || 'utente';
@@ -958,24 +956,15 @@ export async function formRapidRemover(
     settings: rapidSettings(bot),
     preferences: prefs,
   });
+  // Lock/spam/sticky/distinguish non sono nel form principale:
+  // valgono preferenze personali e impostazioni (override nel form
+  // di modifica). Solo nota mod resta come interruttore essenziale.
   const options: RapidSubmitOptions = {
-    asSpam: boolValue(values, 'asSpam', false),
-    lockTarget: boolValue(values, 'lockTarget', defaults.lockTarget),
-    lockReasonComment: boolValue(
-      values,
-      'lockReasonComment',
-      defaults.lockReasonComment
-    ),
-    stickyReasonComment: boolValue(
-      values,
-      'stickyReasonComment',
-      defaults.stickyReasonComment
-    ),
-    distinguishReasonComment: boolValue(
-      values,
-      'distinguishReasonComment',
-      defaults.distinguishReasonComment
-    ),
+    asSpam: defaults.asSpam,
+    lockTarget: defaults.lockTarget,
+    lockReasonComment: defaults.lockReasonComment,
+    stickyReasonComment: defaults.stickyReasonComment,
+    distinguishReasonComment: defaults.distinguishReasonComment,
     addModNote: boolValue(values, 'addModNote', defaults.addModNote),
   };
   const editBeforeAdding = boolValue(values, 'editBeforeAdding', false);
@@ -1050,7 +1039,6 @@ export async function formRapidRemover(
       author,
       permalink,
       titles: JSON.stringify(selectedTitles),
-      asSpam: String(options.asSpam),
       addModNote: String(options.addModNote),
     });
     return {
@@ -1065,13 +1053,6 @@ export async function formRapidRemover(
           acceptLabel: 'Rimuovi e pubblica',
           cancelLabel: 'Annulla',
           fields: [
-            targetField(targetId),
-            hiddenField('postId', 'Post (ID)', postId),
-            hiddenField('author', 'Autore', author),
-            hiddenField('permalink', 'Link contenuto', permalink),
-            hiddenField('titles', 'Motivi selezionati', JSON.stringify(selectedTitles)),
-            hiddenField('asSpam', 'Rimuovi come spam', String(options.asSpam)),
-            hiddenField('addModNote', 'Nota mod', String(options.addModNote)),
             {
               type: 'paragraph',
               name: 'title',
@@ -1110,7 +1091,28 @@ export async function formRapidRemover(
               label: 'Lock commento col motivo',
               defaultValue: options.lockReasonComment,
             },
-            confirmField('voglio rimuovere e pubblicare questo messaggio'),
+            {
+              type: 'boolean',
+              name: 'asSpam',
+              label: 'Rimuovi come spam',
+              defaultValue: options.asSpam,
+            },
+            {
+              type: 'group',
+              label: 'Dettagli',
+              fields: [
+                targetField(targetId),
+                hiddenField('postId', 'Post (ID)', postId),
+                hiddenField('author', 'Autore', author),
+                hiddenField('permalink', 'Link contenuto', permalink),
+                hiddenField(
+                  'titles',
+                  'Motivi selezionati',
+                  JSON.stringify(selectedTitles)
+                ),
+                hiddenField('addModNote', 'Nota mod', String(options.addModNote)),
+              ],
+            },
           ],
         },
       },
@@ -1167,7 +1169,6 @@ export async function formRapidRemoverEdit(
     'author',
     'permalink',
     'titles',
-    'asSpam',
     'addModNote',
   ]);
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
@@ -1185,9 +1186,6 @@ export async function formRapidRemoverEdit(
     ) || stringValue(values, 'message');
   if (!/^t[13]_/.test(targetId) || !postId || !message) {
     return toast('Messaggio o contenuto mancante: nessuna azione.');
-  }
-  if (!boolValue(values, 'confirm', false)) {
-    return toast('Conferma mancante: nessuna azione, contenuto intatto.');
   }
   const username = await currentUsername();
   if (await rapidRemovalBlocked(author, username)) {
@@ -1207,6 +1205,7 @@ export async function formRapidRemoverEdit(
       lockReasonComment: boolOverride('lockReasonComment'),
       stickyReasonComment: boolOverride('stickyReasonComment'),
       distinguishReasonComment: boolOverride('distinguishReasonComment'),
+      asSpam: boolOverride('asSpam'),
       addModNote:
         stringValue(values, 'addModNote') === 'true'
           ? true
@@ -1215,7 +1214,7 @@ export async function formRapidRemoverEdit(
             : undefined,
     },
   });
-  const asSpam = stringValue(values, 'asSpam') === 'true';
+  const asSpam = resolved.asSpam;
   let titles: string[] = [];
   try {
     const parsed: unknown = JSON.parse(stringValue(values, 'titles') || '[]');
