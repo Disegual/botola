@@ -36,7 +36,7 @@ Moderator-only menu actions use confirmation forms:
 
 - **Comment Mop** — bulk-removes and/or locks comments under a post or comment, in batches, with a final modmail report. Distinguished comments and comments that are already removed and locked are always skipped; this cannot be disabled.
 - **Official moderator reply** — publishes an official moderator comment without removing the content, with optional pin, lock, and distinguish.
-- **Remove with multiple reasons** — removes the post or comment immediately when the moderator opens the form, then lets them pick one or more saved subreddit removal reasons and/or write a custom reason. The reason is delivered only as a distinguished sticky comment (never a DM), optionally locked. A single reason uses the single header/footer; multiple reasons use the multi header/footer with `{count}`, `{reasons}`, `{author}`, `{subreddit}`, `{kind}`, and `{link}`/`{url}` placeholders, and pre-existing header/footer text can be stripped from individual reasons before they are combined. An optional edit step lets the moderator adjust the markdown and the lock choices before publishing. The form shows a compact author summary (account age, karma, recent removals/bans/mutes from the mod log, linked social domains, and latest mod notes, with ⚠️ flags over configurable thresholds).
+- **Remove with multiple reasons** — the moderator picks one or more saved subreddit removal reasons and/or writes a custom reason; the post or comment is removed **only when the form is confirmed** (opening or cancelling the form leaves the content untouched, including cancelling the edit step). The reason is delivered only as a comment (never a DM or modmail), sticky and distinguished by default, optionally locked, with per-removal sticky/distinguish/lock choices. A single reason uses the single header/footer; multiple reasons use the multi header/footer with `{count}`, `{reasons}`, `{author}`, `{subreddit}`, `{kind}`, and `{link}`/`{url}` placeholders, and pre-existing header/footer text can be stripped from individual reasons before they are combined. An optional edit step lets the moderator adjust the message title and body separately, plus the lock/sticky/distinguish choices, before anything is removed or published. An optional native moderator note with the selected reasons can be added to the author (subreddit default plus per-moderator preference). The form shows a compact author summary (account age, karma, recent removals/bans/mutes from the mod log, linked social domains, and the latest native mod note, with ⚠️ flags over configurable thresholds). Content written by moderators (including the moderator using the action) is refused with a clear toast and no action, instead of failing silently.
 
 ### Highlighted comments
 
@@ -62,8 +62,8 @@ A master switch sits above all modules: **Off** stops everything, **Shadow** pre
 | --- | --- | --- |
 | Mop commenti… | Post or comment | Bulk-remove and/or lock comments below the selected content. |
 | Voce dei mod / risposta ufficiale… | Post or comment | Publish an official moderator comment. |
-| Rimuovi con doppio motivo… | Post or comment | Remove content immediately and add one or more reasons as a sticky comment. |
-| Preferenze rimozione con doppio motivo… | Subreddit | Per-moderator lock/edit defaults for remove-with-multiple-reasons, plus author-summary cache reset. |
+| Rimuovi con doppio motivo… | Post or comment | Remove content on confirmation and add one or more reasons as a comment (sticky/distinguished by default). |
+| Preferenze rimozione con doppio motivo… | Subreddit | Per-moderator lock/sticky/distinguish/mod-note/edit defaults for remove-with-multiple-reasons, plus author-summary cache reset. |
 | Metti in evidenza… | Comment | Add this comment to the post's highlighted comments (moderators only). |
 | Rimuovi dall'evidenza… | Comment | Remove this comment from the post's highlighted comments (moderators only). |
 | Bot health check | Subreddit | Show module modes, last trigger, and last error. |
@@ -73,7 +73,7 @@ Menu actions are moderator-only and moderator permission is checked again on the
 
 ## Settings
 
-Settings are organized into seven groups with 76 fields. Setting keys are listed so moderators and maintainers can match this document to the app configuration exactly. All module modes default to `off`, and all webhook fields default to empty.
+Settings are organized into seven groups with 77 fields. Setting keys are listed so moderators and maintainers can match this document to the app configuration exactly. All module modes default to `off`, and all webhook fields default to empty.
 
 > Discord webhook URLs entered in subreddit settings are visible to anyone who can access the app settings page. Limit access to trusted moderators. Webhooks must use the `https://discord.com/api/webhooks/…` form.
 
@@ -143,6 +143,7 @@ Settings are organized into seven groups with 76 fields. Setting keys are listed
 | `rapidRemoverRepeatBansThreshold` | Author summary flags ⚠️ when recent bans exceed this. | `1` |
 | `rapidRemoverRepeatMutesThreshold` | Author summary flags ⚠️ when recent mutes exceed this. | `0` |
 | `rapidRemoverFlaggedSocialDomains` | Comma-separated linked social domains flagged ⚠️ in the author summary. | _(empty)_ |
+| `rapidRemoverAddModNoteDefault` | Default for adding a native moderator note to the author after a removal with reasons; per-moderator preferences and the form toggle override it. | `false` |
 
 ### Highlighted comments
 
@@ -210,6 +211,10 @@ npm test        # typecheck + lint + unit tests + config check + build
 Built with Devvit Web (`@devvit/web` 0.15.8), Vite, and ESLint. Unit tests cover the pure logic in `src/core/`. The config check verifies that settings, defaults, and endpoints declared in `devvit.json` match the code and that every module defaults to off.
 
 ## Changelog
+
+### v0.1.0 — 2026-12-22
+
+- Remove with multiple reasons aligned to the observed live behaviour, without DMs: content is no longer removed when the form opens, only on confirmed submit (cancelling either form leaves it untouched; shadow mode records at submit). New optional native moderator note on the author with the selected reasons (form toggle, per-moderator preference, and new `rapidRemoverAddModNoteDefault` setting, default `false`; settings 76 → 77 fields). Edit-before-publishing now has separate editable title (composed header) and body fields, plus per-removal sticky (default on), distinguish (default on), and lock choices for the reason comment; delivery is always a comment, never a DM/modmail, and sticky/distinguish are honoured in the non-edit path too, with per-moderator preference defaults. The author summary now shows the latest native mod note explicitly. Content by moderators (including the acting moderator) is refused with a clear toast and no action instead of a silent no-op.
 
 ### v0.0.9 — 2026-12-22
 

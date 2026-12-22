@@ -7,7 +7,10 @@ import {
   buildDiscordPayload,
   buildEmbed,
   addSpotlightEntry,
+  buildRapidModNoteText,
   buildRapidRemovalMessage,
+  buildRapidRemovalMessageParts,
+  composeRapidRemovalMessage,
   buildSpotlightText,
   containsBlockedDomain,
   isCommentGone,
@@ -27,6 +30,7 @@ import {
   parseMode,
   parseSuggestedSort,
   protectDecision,
+  rapidRemovalBlockReason,
   resolveRapidRemoverDefaults,
   removeSpotlightEntry,
   spotlightRemovalKind,
@@ -72,6 +76,7 @@ test('settings: default tutti OFF, flatten gruppi, coercizioni', () => {
   assert.equal(bot.rapidRemoverLockRemovedComments, true);
   assert.equal(bot.rapidRemoverUseExistingRemovalReasons, true);
   assert.equal(bot.rapidRemoverRemovalReasonFallback, 'Nessuno');
+  assert.equal(bot.rapidRemoverAddModNoteDefault, false);
   assert.equal(bot.stickyFlairText, 'MegaThread, Megathread, megathread, MEGATHREAD');
   assert.equal(bot.stickyTitleKeywords, '[MegaThread]');
   assert.equal(bot.stickyArchiveAllPinnedThreads, false);
@@ -523,7 +528,7 @@ test('rimozione con doppio motivo: priorità default lock edit > preferenze > se
   // Solo settings: post OFF, commento ON, commento motivo ON.
   assert.deepEqual(
     resolveRapidRemoverDefaults({ isPost: true, settings }),
-    { lockTarget: false, lockReasonComment: true, editBeforeAdding: false }
+    { lockTarget: false, lockReasonComment: true, stickyReasonComment: true, distinguishReasonComment: true, addModNote: false, editBeforeAdding: false }
   );
   assert.equal(
     resolveRapidRemoverDefaults({ isPost: false, settings }).lockTarget,
@@ -538,7 +543,7 @@ test('rimozione con doppio motivo: priorità default lock edit > preferenze > se
   };
   assert.deepEqual(
     resolveRapidRemoverDefaults({ isPost: true, settings, preferences: prefs }),
-    { lockTarget: true, lockReasonComment: false, editBeforeAdding: true }
+    { lockTarget: true, lockReasonComment: false, stickyReasonComment: true, distinguishReasonComment: true, addModNote: false, editBeforeAdding: true }
   );
   assert.equal(
     resolveRapidRemoverDefaults({ isPost: false, settings, preferences: prefs })
@@ -553,7 +558,7 @@ test('rimozione con doppio motivo: priorità default lock edit > preferenze > se
       preferences: prefs,
       editOverrides: { lockTarget: false, lockReasonComment: true },
     }),
-    { lockTarget: false, lockReasonComment: true, editBeforeAdding: true }
+    { lockTarget: false, lockReasonComment: true, stickyReasonComment: true, distinguishReasonComment: true, addModNote: false, editBeforeAdding: true }
   );
 });
 
@@ -582,7 +587,95 @@ test('riepilogo autore: soglie oltre, account nuovo, karma, social', () => {
   assert.ok(summary.includes('rimozioni recenti 2 ⚠️ · ban 1 · mute 1 ⚠️'));
   assert.ok(summary.includes('onlyfans.com ⚠️'));
   assert.ok(summary.includes('instagram.com'));
-  assert.ok(summary.includes('Mod note: Già avvisato'));
+  assert.ok(summary.includes('Ultima mod note: Già avvisato'));
+});
+
+test('rimozione con doppio motivo: titolo/corpo separati, nuovi default, guardia mod, nota mod', () => {
+  const base = {
+    header: 'Header {{author}}',
+    footer: 'Footer',
+    multiHeader: 'Rimosso per {count} motivi, {author}:',
+    multiFooter: 'Fine {subreddit}',
+    existingHeader: '',
+    existingFooter: '',
+    subreddit: 'VintedItalia',
+    username: 'mario',
+    permalink: 'https://www.reddit.com/r/VintedItalia/comments/x',
+    kind: 'commento',
+  };
+  const single = buildRapidRemovalMessageParts({ ...base, reasons: ['Spam.'] });
+  assert.deepEqual(single, {
+    title: 'Header mario',
+    body: 'Spam.\n\nFooter',
+    message: 'Header mario\n\nSpam.\n\nFooter',
+  });
+  const multi = buildRapidRemovalMessageParts({
+    ...base,
+    reasons: ['Spam.', 'Off-topic.'],
+  });
+  assert.equal(multi.title, 'Rimosso per 2 motivi, mario:');
+  assert.equal(multi.body, '- Spam.\n- Off-topic.\n\nFine VintedItalia');
+  assert.equal(multi.message, composeRapidRemovalMessage(multi.title, multi.body));
+  assert.deepEqual(buildRapidRemovalMessageParts({ ...base, reasons: [] }), {
+    title: '',
+    body: '',
+    message: '',
+  });
+  // Titolo vuoto modificato dal mod: resta solo il corpo.
+  assert.equal(composeRapidRemovalMessage('', 'Solo corpo'), 'Solo corpo');
+  assert.equal(composeRapidRemovalMessage('Solo titolo', ''), 'Solo titolo');
+
+  const settings = {
+    lockRemovedPost: false,
+    lockRemovedComment: true,
+    lockReasonComment: true,
+    addModNoteDefault: true,
+  };
+  // Default sub per la nota mod, sticky/distinguish ON di default.
+  const fromSettings = resolveRapidRemoverDefaults({ isPost: false, settings });
+  assert.equal(fromSettings.addModNote, true);
+  assert.equal(fromSettings.stickyReasonComment, true);
+  assert.equal(fromSettings.distinguishReasonComment, true);
+  // Preferenze personali sopra settings, override edit sopra tutto.
+  const resolved = resolveRapidRemoverDefaults({
+    isPost: false,
+    settings,
+    preferences: {
+      stickyReasonComment: false,
+      distinguishReasonComment: false,
+      addModNote: false,
+    },
+    editOverrides: { stickyReasonComment: true, addModNote: true },
+  });
+  assert.equal(resolved.stickyReasonComment, true);
+  assert.equal(resolved.distinguishReasonComment, false);
+  assert.equal(resolved.addModNote, true);
+
+  const mods = new Set(['mod1', 'disegual']);
+  assert.equal(
+    rapidRemovalBlockReason({ author: 'Disegual', currentUsername: 'disegual', moderatorNames: mods }),
+    'own'
+  );
+  assert.equal(
+    rapidRemovalBlockReason({ author: 'mod1', currentUsername: 'disegual', moderatorNames: mods }),
+    'moderator'
+  );
+  assert.equal(
+    rapidRemovalBlockReason({ author: 'mario', currentUsername: 'disegual', moderatorNames: mods }),
+    undefined
+  );
+  assert.equal(
+    rapidRemovalBlockReason({ author: '[deleted]', currentUsername: 'disegual', moderatorNames: mods }),
+    undefined
+  );
+
+  const note = buildRapidModNoteText({
+    titles: ['Spam', 'Off-topic'],
+    kind: 'commento',
+    permalink: 'https://www.reddit.com/r/VintedItalia/comments/x',
+  });
+  assert.ok(note.includes('Spam; Off-topic'));
+  assert.ok(note.length <= 250);
 });
 
 test('commenti in evidenza: più autori, duplicati, limite, rimozione', () => {

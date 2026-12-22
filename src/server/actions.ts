@@ -1,11 +1,14 @@
 import { reddit, redis, scheduler } from '@devvit/web/server';
 import type { FormField, MenuItemRequest, T1, T3, UiResponse } from '@devvit/web/shared';
 import {
-  buildRapidRemovalMessage,
+  buildRapidModNoteText,
+  buildRapidRemovalMessageParts,
+  composeRapidRemovalMessage,
   formatAuthorSummary,
   formatShadowEntry,
   mopSelect,
   parseExactList,
+  rapidRemovalBlockReason,
   redditPermalink,
   resolveRapidRemoverDefaults,
   socialDomainOf,
@@ -21,6 +24,7 @@ import { notifyModmail } from './notify.js';
 import {
   hasModeratorPermission,
   healthSummary,
+  moderatorNames,
   moduleMode,
   readShadowLog,
   recordError,
@@ -188,6 +192,39 @@ async function loadRapidPreferences(
   }
 }
 
+function rapidSettings(bot: BotSettings): {
+  lockRemovedPost: boolean;
+  lockRemovedComment: boolean;
+  lockReasonComment: boolean;
+  addModNoteDefault: boolean;
+} {
+  return {
+    lockRemovedPost: bot.rapidRemoverLockRemoved,
+    lockRemovedComment: bot.rapidRemoverLockRemovedComments,
+    lockReasonComment: bot.rapidRemoverStickyComment,
+    addModNoteDefault: bot.rapidRemoverAddModNoteDefault,
+  };
+}
+
+const RAPID_BLOCKED_TOAST =
+  'Contenuto di un moderatore: la rimozione con doppio motivo non agisce ' +
+  'su contenuti propri o di altri moderatori. Nessuna azione eseguita; ' +
+  'usa gli strumenti nativi se serve rimuoverlo.';
+
+async function rapidRemovalBlocked(
+  author: string,
+  username: string
+): Promise<boolean> {
+  const mods = await moderatorNames().catch(() => new Set<string>());
+  return (
+    rapidRemovalBlockReason({
+      author,
+      currentUsername: username,
+      moderatorNames: mods,
+    }) !== undefined
+  );
+}
+
 export async function menuRapidPreferences(
   bot: BotSettings
 ): Promise<UiResponse> {
@@ -196,20 +233,12 @@ export async function menuRapidPreferences(
   const prefs = await loadRapidPreferences(username);
   const postDefaults = resolveRapidRemoverDefaults({
     isPost: true,
-    settings: {
-      lockRemovedPost: bot.rapidRemoverLockRemoved,
-      lockRemovedComment: bot.rapidRemoverLockRemovedComments,
-      lockReasonComment: bot.rapidRemoverStickyComment,
-    },
+    settings: rapidSettings(bot),
     preferences: prefs,
   });
   const commentDefaults = resolveRapidRemoverDefaults({
     isPost: false,
-    settings: {
-      lockRemovedPost: bot.rapidRemoverLockRemoved,
-      lockRemovedComment: bot.rapidRemoverLockRemovedComments,
-      lockReasonComment: bot.rapidRemoverStickyComment,
-    },
+    settings: rapidSettings(bot),
     preferences: prefs,
   });
   return {
@@ -243,6 +272,24 @@ export async function menuRapidPreferences(
           },
           {
             type: 'boolean',
+            name: 'stickyReasonComment',
+            label: 'Sticky commento col motivo (predefinito)',
+            defaultValue: postDefaults.stickyReasonComment,
+          },
+          {
+            type: 'boolean',
+            name: 'distinguishReasonComment',
+            label: 'Distinguish commento col motivo (predefinito)',
+            defaultValue: postDefaults.distinguishReasonComment,
+          },
+          {
+            type: 'boolean',
+            name: 'addModNote',
+            label: "Aggiungi nota mod all'utente (predefinito)",
+            defaultValue: postDefaults.addModNote,
+          },
+          {
+            type: 'boolean',
             name: 'editBeforeAdding',
             label: 'Modifica prima di inviare (predefinito)',
             defaultValue: postDefaults.editBeforeAdding,
@@ -263,16 +310,23 @@ export async function menuRapidPreferences(
 const AUTHOR_CACHE_VERSION_KEY = 'manualActions:authorCacheVersion';
 
 export async function formRapidPreferences(
-  _bot: BotSettings,
+  bot: BotSettings,
   values: FormValues
 ): Promise<UiResponse> {
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   const username = await currentUsername();
   if (!username) return toast('Utente non identificato: preferenze non salvate.');
   const prefs: RapidRemoverPreferences = {
-    lockRemovedPost: boolValue(values, 'lockRemovedPost', false),
-    lockRemovedComment: boolValue(values, 'lockRemovedComment', true),
-    lockReasonComment: boolValue(values, 'lockReasonComment', true),
+    lockRemovedPost: boolValue(values, 'lockRemovedPost', bot.rapidRemoverLockRemoved),
+    lockRemovedComment: boolValue(
+      values,
+      'lockRemovedComment',
+      bot.rapidRemoverLockRemovedComments
+    ),
+    lockReasonComment: boolValue(values, 'lockReasonComment', bot.rapidRemoverStickyComment),
+    stickyReasonComment: boolValue(values, 'stickyReasonComment', true),
+    distinguishReasonComment: boolValue(values, 'distinguishReasonComment', true),
+    addModNote: boolValue(values, 'addModNote', bot.rapidRemoverAddModNoteDefault),
     editBeforeAdding: boolValue(values, 'editBeforeAdding', false),
   };
   await redis.set(rapidPrefsKey(username), JSON.stringify(prefs));
@@ -360,8 +414,9 @@ async function fetchAuthorSummaryData(
     }
   }
   if (notesResult.status === 'fulfilled') {
-    data.modNotes = notesResult.value
+    data.modNotes = [...notesResult.value]
       .filter((note) => note.type === 'NOTE' && note.userNote?.note)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .map((note) => note.userNote?.note ?? '')
       .filter(Boolean)
       .slice(0, 2);
@@ -458,31 +513,18 @@ export async function menuRapidRemover(
   const prefs = await loadRapidPreferences(username);
   const defaults = resolveRapidRemoverDefaults({
     isPost: target.isPost,
-    settings: {
-      lockRemovedPost: bot.rapidRemoverLockRemoved,
-      lockRemovedComment: bot.rapidRemoverLockRemovedComments,
-      lockReasonComment: bot.rapidRemoverStickyComment,
-    },
+    settings: rapidSettings(bot),
     preferences: prefs,
   });
 
-  // Rimozione immediata: in LIVE il contenuto viene rimosso subito,
-  // all'apertura del form. Se il mod annulla resta rimosso, senza
-  // commento motivo. In shadow non si rimuove niente.
-  if (mode === 'live') {
-    try {
-      if (target.isPost) {
-        const post = await reddit.getPostById(target.targetId as T3);
-        await post.remove(false);
-      } else {
-        const comment = await reddit.getCommentById(target.targetId as T1);
-        await comment.remove(false);
-      }
-    } catch (error) {
-      await recordError('rapid-remover-immediate', error);
-      return toast('Rimozione immediata fallita: vedi log del bot / health check.');
-    }
+  // Guardia: niente azione su contenuti propri/di moderatori, con
+  // avviso esplicito (niente no-op silenzioso).
+  if (await rapidRemovalBlocked(target.author, username)) {
+    return toast(RAPID_BLOCKED_TOAST);
   }
+
+  // NIENTE rimozione all'apertura del form: il contenuto viene rimosso
+  // solo al submit confermato (Live). Annullare lascia tutto intatto.
 
   await saveFormState('rapidRemoverForm', {
     targetId: target.targetId,
@@ -499,12 +541,13 @@ export async function menuRapidRemover(
         description:
           `${summary}\n\n` +
           (mode === 'live'
-            ? 'Il contenuto è già stato rimosso. Scegli uno o più motivi: ' +
-              'il commento sticky col motivo è l’unica consegna (niente DM). ' +
-              'Senza motivi, nessun commento e il contenuto resta rimosso.'
+            ? 'Il contenuto verrà rimosso solo quando confermi. Scegli uno ' +
+              'o più motivi: il commento col motivo è l’unica consegna ' +
+              '(niente DM). Annullando non succede niente. Senza motivi, ' +
+              'il contenuto viene rimosso senza commento motivo.'
             : '[Shadow] Nessuna rimozione reale: verrà registrato soltanto ' +
               'cosa sarebbe successo.'),
-        acceptLabel: 'Aggiungi motivi',
+        acceptLabel: 'Rimuovi e aggiungi motivi',
         cancelLabel: 'Annulla',
         fields: [
           targetField(target.targetId),
@@ -549,7 +592,26 @@ export async function menuRapidRemover(
             label: 'Lock commento col motivo',
             defaultValue: defaults.lockReasonComment,
           },
-          confirmField('voglio aggiungere questi motivi'),
+          {
+            type: 'boolean',
+            name: 'stickyReasonComment',
+            label: 'Sticky commento col motivo',
+            defaultValue: defaults.stickyReasonComment,
+          },
+          {
+            type: 'boolean',
+            name: 'distinguishReasonComment',
+            label: 'Distinguish commento col motivo',
+            defaultValue: defaults.distinguishReasonComment,
+          },
+          {
+            type: 'boolean',
+            name: 'addModNote',
+            label: "Aggiungi nota mod all'utente",
+            helpText: 'Mod note nativa sull’autore con i motivi selezionati.',
+            defaultValue: defaults.addModNote,
+          },
+          confirmField('voglio rimuovere con questi motivi'),
         ],
       },
     },
@@ -788,16 +850,23 @@ async function publishReasonComment(input: {
   postId: T3;
   message: string;
   lockReasonComment: boolean;
+  stickyReasonComment: boolean;
+  distinguishReasonComment: boolean;
 }): Promise<void> {
   const comment = await reddit.submitComment({
     id: input.postId,
     text: input.message,
   });
-  await comment.distinguish(true);
+  // Sticky implica distinguish; senza sticky si può comunque
+  // distinguere come moderatore. Consegna sempre solo commento.
+  if (input.stickyReasonComment || input.distinguishReasonComment) {
+    await comment.distinguish(input.stickyReasonComment);
+  }
   if (input.lockReasonComment) await comment.lock();
 }
 
-async function applyRapidLocks(input: {
+/** Rimozione effettiva al submit + eventuale lock del contenuto. */
+async function applyRapidRemoval(input: {
   targetId: string;
   isPost: boolean;
   asSpam: boolean;
@@ -805,13 +874,55 @@ async function applyRapidLocks(input: {
 }): Promise<void> {
   if (input.isPost) {
     const post = await reddit.getPostById(input.targetId as T3);
-    if (input.asSpam) await post.remove(true);
+    await post.remove(input.asSpam);
     if (input.lockTarget && !post.locked) await post.lock();
   } else {
     const comment = await reddit.getCommentById(input.targetId as T1);
-    if (input.asSpam) await comment.remove(true);
+    await comment.remove(input.asSpam);
     if (input.lockTarget && !comment.locked) await comment.lock();
   }
+}
+
+/**
+ * Mod note nativa sull'autore (API reddit.addModNote, max 250
+ * caratteri). Un fallimento non annulla la rimozione: viene registrato
+ * e segnalato nel toast dal chiamante.
+ */
+async function addRapidModNote(input: {
+  author: string;
+  targetId: string;
+  titles: readonly string[];
+  kind: string;
+  permalink: string;
+}): Promise<boolean> {
+  if (!input.author || input.author === '[deleted]' || input.author === 'utente') {
+    return false;
+  }
+  try {
+    await reddit.addModNote({
+      subreddit: subredditName(),
+      user: input.author,
+      note: buildRapidModNoteText({
+        titles: input.titles,
+        kind: input.kind,
+        permalink: input.permalink,
+      }),
+      redditId: input.targetId as T1 | T3,
+    });
+    return true;
+  } catch (error) {
+    await recordError('rapid-remover-mod-note', error);
+    return false;
+  }
+}
+
+interface RapidSubmitOptions {
+  asSpam: boolean;
+  lockTarget: boolean;
+  lockReasonComment: boolean;
+  stickyReasonComment: boolean;
+  distinguishReasonComment: boolean;
+  addModNote: boolean;
 }
 
 export async function formRapidRemover(
@@ -831,27 +942,42 @@ export async function formRapidRemover(
   const targetId = stringValue(values, 'targetId');
   if (!/^t[13]_/.test(targetId)) return toast('Contenuto mancante.');
   if (!boolValue(values, 'confirm', false)) {
-    return toast(
-      mode === 'live'
-        ? 'Conferma mancante: contenuto già rimosso, nessun motivo aggiunto.'
-        : 'Conferma mancante: nessuna azione.'
-    );
+    return toast('Conferma mancante: nessuna azione, contenuto intatto.');
   }
   const isPost = targetId.startsWith('t3_');
   const postId = stringValue(values, 'postId') as T3;
   const author = stringValue(values, 'author') || 'utente';
   const permalink = stringValue(values, 'permalink');
-  const asSpam = boolValue(values, 'asSpam', false);
-  const lockTarget = boolValue(
-    values,
-    'lockTarget',
-    isPost ? bot.rapidRemoverLockRemoved : bot.rapidRemoverLockRemovedComments
-  );
-  const lockReasonComment = boolValue(
-    values,
-    'lockReasonComment',
-    bot.rapidRemoverStickyComment
-  );
+  const username = await currentUsername();
+  if (await rapidRemovalBlocked(author, username)) {
+    return toast(RAPID_BLOCKED_TOAST);
+  }
+  const prefs = await loadRapidPreferences(username);
+  const defaults = resolveRapidRemoverDefaults({
+    isPost,
+    settings: rapidSettings(bot),
+    preferences: prefs,
+  });
+  const options: RapidSubmitOptions = {
+    asSpam: boolValue(values, 'asSpam', false),
+    lockTarget: boolValue(values, 'lockTarget', defaults.lockTarget),
+    lockReasonComment: boolValue(
+      values,
+      'lockReasonComment',
+      defaults.lockReasonComment
+    ),
+    stickyReasonComment: boolValue(
+      values,
+      'stickyReasonComment',
+      defaults.stickyReasonComment
+    ),
+    distinguishReasonComment: boolValue(
+      values,
+      'distinguishReasonComment',
+      defaults.distinguishReasonComment
+    ),
+    addModNote: boolValue(values, 'addModNote', defaults.addModNote),
+  };
   const editBeforeAdding = boolValue(values, 'editBeforeAdding', false);
 
   let reasonIds: string[] = [];
@@ -881,7 +1007,7 @@ export async function formRapidRemover(
     selectedTitles.push('personalizzato');
   }
 
-  const message = buildRapidRemovalMessage({
+  const parts = buildRapidRemovalMessageParts({
     reasons,
     header: bot.rapidRemoverHeader,
     footer: bot.rapidRemoverFooter,
@@ -894,13 +1020,17 @@ export async function formRapidRemover(
     permalink,
     kind: isPost ? 'post' : 'commento',
   });
+  const message = parts.message;
 
   if (mode === 'shadow') {
     const detail =
-      `Avrei rimosso subito ${targetId} di u/${author} e aggiunto ` +
+      `Avrei rimosso ${targetId} di u/${author} al submit e aggiunto ` +
       `${reasons.length} motivi (${selectedTitles.join(', ') || 'nessuno'}, ` +
-      `spam=${asSpam}, lock=${lockTarget}, lockMotivo=${lockReasonComment}, ` +
-      `edit=${editBeforeAdding})` +
+      `spam=${options.asSpam}, lock=${options.lockTarget}, ` +
+      `lockMotivo=${options.lockReasonComment}, ` +
+      `sticky=${options.stickyReasonComment}, ` +
+      `distinguish=${options.distinguishReasonComment}, ` +
+      `notaMod=${options.addModNote}, edit=${editBeforeAdding})` +
       (message ? `: ${truncate(message, 300)}` : ' senza commento motivo.');
     await recordShadow(bot, {
       module: 'manualActions',
@@ -911,52 +1041,76 @@ export async function formRapidRemover(
     return toast(`[Shadow] ${detail}`);
   }
 
-  try {
-    await applyRapidLocks({ targetId, isPost, asSpam, lockTarget });
-  } catch (error) {
-    await recordError('rapid-remover-locks', error);
-    return toast('Lock/spam falliti: vedi log del bot / health check.');
-  }
-
-  if (!message) {
-    return toast('Contenuto rimosso, nessun motivo aggiunto.');
-  }
-
-  if (editBeforeAdding) {
-    await saveFormState('rapidRemoverEditForm', { targetId, postId });
+  // Con modifica prima di inviare, la rimozione avviene solo alla
+  // conferma del secondo form: annullare lì lascia il contenuto intatto.
+  if (editBeforeAdding && message) {
+    await saveFormState('rapidRemoverEditForm', {
+      targetId,
+      postId,
+      author,
+      permalink,
+      titles: JSON.stringify(selectedTitles),
+      asSpam: String(options.asSpam),
+      addModNote: String(options.addModNote),
+    });
     return {
       showForm: {
         name: 'rapidRemoverEditForm',
         form: {
           title: 'Modifica messaggio di rimozione',
           description:
-            'Modifica il markdown prima di pubblicare il commento sticky. ' +
-            'I lock qui sotto sovrascrivono preferenze e impostazioni.',
-          acceptLabel: 'Pubblica commento motivo',
+            'Modifica titolo e corpo prima di rimuovere e pubblicare il ' +
+            'commento motivo (unica consegna, niente DM). Annullando, il ' +
+            'contenuto resta intatto.',
+          acceptLabel: 'Rimuovi e pubblica',
           cancelLabel: 'Annulla',
           fields: [
             targetField(targetId),
             hiddenField('postId', 'Post (ID)', postId),
+            hiddenField('author', 'Autore', author),
+            hiddenField('permalink', 'Link contenuto', permalink),
+            hiddenField('titles', 'Motivi selezionati', JSON.stringify(selectedTitles)),
+            hiddenField('asSpam', 'Rimuovi come spam', String(options.asSpam)),
+            hiddenField('addModNote', 'Nota mod', String(options.addModNote)),
             {
               type: 'paragraph',
-              name: 'message',
-              label: 'Messaggio di rimozione (markdown)',
-              defaultValue: message,
-              required: true,
+              name: 'title',
+              label: 'Titolo messaggio',
+              defaultValue: parts.title,
+              required: false,
+            },
+            {
+              type: 'paragraph',
+              name: 'body',
+              label: 'Corpo messaggio (markdown)',
+              defaultValue: parts.body,
+              required: false,
             },
             {
               type: 'boolean',
               name: 'lockTarget',
               label: isPost ? 'Lock del post rimosso' : 'Lock del commento rimosso',
-              defaultValue: lockTarget,
+              defaultValue: options.lockTarget,
+            },
+            {
+              type: 'boolean',
+              name: 'stickyReasonComment',
+              label: 'Sticky commento col motivo',
+              defaultValue: options.stickyReasonComment,
+            },
+            {
+              type: 'boolean',
+              name: 'distinguishReasonComment',
+              label: 'Distinguish commento col motivo',
+              defaultValue: options.distinguishReasonComment,
             },
             {
               type: 'boolean',
               name: 'lockReasonComment',
               label: 'Lock commento col motivo',
-              defaultValue: lockReasonComment,
+              defaultValue: options.lockReasonComment,
             },
-            confirmField('voglio pubblicare questo messaggio'),
+            confirmField('voglio rimuovere e pubblicare questo messaggio'),
           ],
         },
       },
@@ -964,11 +1118,42 @@ export async function formRapidRemover(
   }
 
   try {
-    await publishReasonComment({ postId, message, lockReasonComment });
-    return toast('Contenuto rimosso con commento sticky col motivo.', 'success');
+    await applyRapidRemoval({ targetId, isPost, ...options });
   } catch (error) {
     await recordError('rapid-remover', error);
-    return toast('Commento motivo fallito: vedi log del bot / health check.');
+    return toast('Rimozione fallita: vedi log del bot / health check.');
+  }
+
+  let noteOk = true;
+  if (options.addModNote) {
+    noteOk = await addRapidModNote({
+      author,
+      targetId,
+      titles: selectedTitles,
+      kind: isPost ? 'post' : 'commento',
+      permalink,
+    });
+  }
+  const noteSuffix = options.addModNote
+    ? noteOk
+      ? ' Nota mod aggiunta.'
+      : ' Nota mod NON aggiunta (errore registrato).'
+    : '';
+
+  if (!message) {
+    return toast(`Contenuto rimosso, nessun motivo aggiunto.${noteSuffix}`, 'success');
+  }
+  try {
+    await publishReasonComment({ postId, message, ...options });
+    return toast(
+      `Contenuto rimosso con commento col motivo.${noteSuffix}`,
+      'success'
+    );
+  } catch (error) {
+    await recordError('rapid-remover', error);
+    return toast(
+      `Contenuto rimosso, ma commento motivo fallito: vedi log del bot.${noteSuffix}`
+    );
   }
 }
 
@@ -979,47 +1164,76 @@ export async function formRapidRemoverEdit(
   const values = await withFormStateFallback('rapidRemoverEditForm', valuesInput, [
     'targetId',
     'postId',
+    'author',
+    'permalink',
+    'titles',
+    'asSpam',
+    'addModNote',
   ]);
   if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
   const mode = moduleMode(bot, 'manualActions');
   if (mode === 'off') return toast(OFF_TOAST);
   const targetId = stringValue(values, 'targetId');
   const postId = stringValue(values, 'postId') as T3;
-  const message = stringValue(values, 'message');
+  const author = stringValue(values, 'author') || 'utente';
+  const permalink = stringValue(values, 'permalink');
+  // Titolo/corpo separati; fallback al vecchio campo unico "message".
+  const message =
+    composeRapidRemovalMessage(
+      stringValue(values, 'title'),
+      stringValue(values, 'body')
+    ) || stringValue(values, 'message');
   if (!/^t[13]_/.test(targetId) || !postId || !message) {
-    return toast('Messaggio o contenuto mancante.');
+    return toast('Messaggio o contenuto mancante: nessuna azione.');
   }
   if (!boolValue(values, 'confirm', false)) {
-    return toast('Conferma mancante: commento motivo non pubblicato.');
+    return toast('Conferma mancante: nessuna azione, contenuto intatto.');
+  }
+  const username = await currentUsername();
+  if (await rapidRemovalBlocked(author, username)) {
+    return toast(RAPID_BLOCKED_TOAST);
   }
   const isPost = targetId.startsWith('t3_');
   // Override del form di modifica: priorità massima su preferenze/settings.
-  const username = await currentUsername();
   const prefs = await loadRapidPreferences(username);
+  const boolOverride = (name: string): boolean | undefined =>
+    typeof values[name] === 'boolean' ? (values[name] as boolean) : undefined;
   const resolved = resolveRapidRemoverDefaults({
     isPost,
-    settings: {
-      lockRemovedPost: bot.rapidRemoverLockRemoved,
-      lockRemovedComment: bot.rapidRemoverLockRemovedComments,
-      lockReasonComment: bot.rapidRemoverStickyComment,
-    },
+    settings: rapidSettings(bot),
     preferences: prefs,
     editOverrides: {
-      lockTarget:
-        typeof values['lockTarget'] === 'boolean'
-          ? (values['lockTarget'] as boolean)
-          : undefined,
-      lockReasonComment:
-        typeof values['lockReasonComment'] === 'boolean'
-          ? (values['lockReasonComment'] as boolean)
-          : undefined,
+      lockTarget: boolOverride('lockTarget'),
+      lockReasonComment: boolOverride('lockReasonComment'),
+      stickyReasonComment: boolOverride('stickyReasonComment'),
+      distinguishReasonComment: boolOverride('distinguishReasonComment'),
+      addModNote:
+        stringValue(values, 'addModNote') === 'true'
+          ? true
+          : stringValue(values, 'addModNote') === 'false'
+            ? false
+            : undefined,
     },
   });
+  const asSpam = stringValue(values, 'asSpam') === 'true';
+  let titles: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(stringValue(values, 'titles') || '[]');
+    if (Array.isArray(parsed)) {
+      titles = parsed.filter((t): t is string => typeof t === 'string');
+    }
+  } catch {
+    titles = [];
+  }
 
   if (mode === 'shadow') {
     const detail =
-      `Avrei pubblicato il messaggio modificato su ${postId} ` +
-      `(lock=${resolved.lockTarget}, lockMotivo=${resolved.lockReasonComment}): ` +
+      `Avrei rimosso ${targetId} e pubblicato il messaggio modificato su ${postId} ` +
+      `(spam=${asSpam}, lock=${resolved.lockTarget}, ` +
+      `lockMotivo=${resolved.lockReasonComment}, ` +
+      `sticky=${resolved.stickyReasonComment}, ` +
+      `distinguish=${resolved.distinguishReasonComment}, ` +
+      `notaMod=${resolved.addModNote}): ` +
       truncate(message, 300);
     await recordShadow(bot, {
       module: 'manualActions',
@@ -1031,20 +1245,44 @@ export async function formRapidRemoverEdit(
   }
 
   try {
-    await applyRapidLocks({
+    await applyRapidRemoval({
       targetId,
       isPost,
-      asSpam: false,
+      asSpam,
       lockTarget: resolved.lockTarget,
     });
+  } catch (error) {
+    await recordError('rapid-remover-edit', error);
+    return toast('Rimozione fallita: vedi log del bot / health check.');
+  }
+  let noteOk = true;
+  if (resolved.addModNote) {
+    noteOk = await addRapidModNote({
+      author,
+      targetId,
+      titles,
+      kind: isPost ? 'post' : 'commento',
+      permalink,
+    });
+  }
+  const noteSuffix = resolved.addModNote
+    ? noteOk
+      ? ' Nota mod aggiunta.'
+      : ' Nota mod NON aggiunta (errore registrato).'
+    : '';
+  try {
     await publishReasonComment({
       postId,
       message,
       lockReasonComment: resolved.lockReasonComment,
+      stickyReasonComment: resolved.stickyReasonComment,
+      distinguishReasonComment: resolved.distinguishReasonComment,
     });
-    return toast('Commento sticky col motivo pubblicato.', 'success');
+    return toast(`Contenuto rimosso, commento col motivo pubblicato.${noteSuffix}`, 'success');
   } catch (error) {
     await recordError('rapid-remover-edit', error);
-    return toast('Pubblicazione fallita: vedi log del bot / health check.');
+    return toast(
+      `Contenuto rimosso, ma commento motivo fallito: vedi log del bot.${noteSuffix}`
+    );
   }
 }

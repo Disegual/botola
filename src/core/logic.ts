@@ -490,12 +490,18 @@ export interface RapidRemoverPreferences {
   lockRemovedPost?: boolean | undefined;
   lockRemovedComment?: boolean | undefined;
   lockReasonComment?: boolean | undefined;
+  stickyReasonComment?: boolean | undefined;
+  distinguishReasonComment?: boolean | undefined;
+  addModNote?: boolean | undefined;
   editBeforeAdding?: boolean | undefined;
 }
 
 export interface RapidRemoverDefaults {
   lockTarget: boolean;
   lockReasonComment: boolean;
+  stickyReasonComment: boolean;
+  distinguishReasonComment: boolean;
+  addModNote: boolean;
   editBeforeAdding: boolean;
 }
 
@@ -518,10 +524,17 @@ export function resolveRapidRemoverDefaults(input: {
     lockRemovedPost: boolean;
     lockRemovedComment: boolean;
     lockReasonComment: boolean;
+    addModNoteDefault?: boolean | undefined;
   };
   preferences?: RapidRemoverPreferences | undefined;
   editOverrides?:
-    | { lockTarget?: boolean | undefined; lockReasonComment?: boolean | undefined }
+    | {
+        lockTarget?: boolean | undefined;
+        lockReasonComment?: boolean | undefined;
+        stickyReasonComment?: boolean | undefined;
+        distinguishReasonComment?: boolean | undefined;
+        addModNote?: boolean | undefined;
+      }
     | undefined;
 }): RapidRemoverDefaults {
   const prefs = input.preferences ?? {};
@@ -538,8 +551,64 @@ export function resolveRapidRemoverDefaults(input: {
       prefs.lockReasonComment,
       input.settings.lockReasonComment
     ),
+    // Sticky/distinguish del commento motivo: default ON, come finora.
+    stickyReasonComment: firstBoolean(
+      input.editOverrides?.stickyReasonComment,
+      prefs.stickyReasonComment,
+      true
+    ),
+    distinguishReasonComment: firstBoolean(
+      input.editOverrides?.distinguishReasonComment,
+      prefs.distinguishReasonComment,
+      true
+    ),
+    addModNote: firstBoolean(
+      input.editOverrides?.addModNote,
+      prefs.addModNote,
+      input.settings.addModNoteDefault,
+      false
+    ),
     editBeforeAdding: firstBoolean(prefs.editBeforeAdding, false),
   };
+}
+
+/**
+ * Guardia contenuto proprio/di moderatore: la rimozione con doppio
+ * motivo non agisce su contenuti di moderatori (incluso chi la sta
+ * usando). Comportamento sicuro e esplicito: niente no-op silenzioso,
+ * il chiamante mostra un toast chiaro e non esegue nessuna azione.
+ */
+export function rapidRemovalBlockReason(input: {
+  author: string;
+  currentUsername: string;
+  moderatorNames: ReadonlySet<string>;
+}): 'own' | 'moderator' | undefined {
+  const author = input.author.trim().toLocaleLowerCase('en-US');
+  if (!author || author === '[deleted]') return undefined;
+  if (
+    input.currentUsername &&
+    author === input.currentUsername.trim().toLocaleLowerCase('en-US')
+  ) {
+    return 'own';
+  }
+  if (input.moderatorNames.has(author)) return 'moderator';
+  return undefined;
+}
+
+/** Testo della mod note nativa (max 250 caratteri lato Reddit). */
+export function buildRapidModNoteText(input: {
+  titles: readonly string[];
+  kind: string;
+  permalink: string;
+}): string {
+  const titles = input.titles.map((t) => t.trim()).filter(Boolean);
+  const base =
+    `Rimozione con doppio motivo (${input.kind}): ` +
+    (titles.length > 0 ? titles.join('; ') : 'nessun motivo selezionato');
+  return truncate(
+    input.permalink ? `${base} — ${input.permalink}` : base,
+    250
+  );
 }
 
 export interface RemovalTemplateValues {
@@ -612,11 +681,15 @@ export function stripExistingHeaderFooter(
 }
 
 /**
- * Compone il messaggio Rimozione con doppio motivo: 0 motivi = nessun commento,
- * 1 motivo = header/footer singoli, più motivi = header/footer multipli
- * con elenco puntato ({reasons} oppure inserito tra header e footer).
+ * Compone il messaggio Rimozione con doppio motivo in titolo + corpo
+ * (per il form "Modifica prima di inviare" con campi separati):
+ * titolo = intestazione composta (singola o multipla), corpo = motivi
+ * + piè di pagina. 0 motivi = titolo/corpo/messaggio vuoti, nessun
+ * commento. 1 motivo = header/footer singoli, più motivi =
+ * header/footer multipli con elenco puntato ({reasons} oppure
+ * inserito nel corpo tra titolo e footer).
  */
-export function buildRapidRemovalMessage(input: {
+export function buildRapidRemovalMessageParts(input: {
   reasons: readonly string[];
   header: string;
   footer: string;
@@ -628,7 +701,7 @@ export function buildRapidRemovalMessage(input: {
   username: string;
   permalink: string;
   kind: string;
-}): string {
+}): { title: string; body: string; message: string } {
   const values: RemovalTemplateValues = {
     subreddit: input.subreddit,
     username: input.username,
@@ -646,31 +719,55 @@ export function buildRapidRemovalMessage(input: {
     )
     .map((reason) => expandRemovalTemplate(reason, values).trim())
     .filter((reason) => reason.length > 0);
-  if (reasons.length === 0) return '';
+  if (reasons.length === 0) return { title: '', body: '', message: '' };
   if (reasons.length === 1) {
-    return buildRemovalText({
-      header: input.header,
-      reason: reasons[0] ?? '',
-      footer: input.footer,
-      subreddit: input.subreddit,
-      username: input.username,
-      permalink: input.permalink,
-      kind: input.kind,
-    });
+    const title = expandRemovalTemplate(input.header, values).trim();
+    const body = [
+      reasons[0] ?? '',
+      expandRemovalTemplate(input.footer, values).trim(),
+    ]
+      .filter((part) => part.length > 0)
+      .join('\n\n');
+    return { title, body, message: composeRapidRemovalMessage(title, body) };
   }
   const bulletList = reasons
     .map((reason) => `- ${reason.replace(/\n/g, '\n  ')}`)
     .join('\n');
   const extra = { count: String(reasons.length), reasons: bulletList };
-  const header = expandRemovalTemplate(input.multiHeader, values, extra).trim();
+  const title = expandRemovalTemplate(input.multiHeader, values, extra).trim();
   const footer = expandRemovalTemplate(input.multiFooter, values, extra).trim();
-  const hasReasonsPlaceholder =
-    /\{\{?reasons\}?\}/.test(input.multiHeader) ||
-    /\{\{?reasons\}?\}/.test(input.multiFooter);
-  const parts = hasReasonsPlaceholder
-    ? [header, footer]
-    : [header, bulletList, footer];
-  return parts.filter((part) => part.length > 0).join('\n\n');
+  const headerHasReasons = /\{\{?reasons\}?\}/.test(input.multiHeader);
+  const footerHasReasons = /\{\{?reasons\}?\}/.test(input.multiFooter);
+  const body = [
+    headerHasReasons || footerHasReasons ? '' : bulletList,
+    footer,
+  ]
+    .filter((part) => part.length > 0)
+    .join('\n\n');
+  return { title, body, message: composeRapidRemovalMessage(title, body) };
+}
+
+/** Ricompone titolo + corpo modificati nel messaggio finale. */
+export function composeRapidRemovalMessage(title: string, body: string): string {
+  return [title.trim(), body.trim()]
+    .filter((part) => part.length > 0)
+    .join('\n\n');
+}
+
+export function buildRapidRemovalMessage(input: {
+  reasons: readonly string[];
+  header: string;
+  footer: string;
+  multiHeader: string;
+  multiFooter: string;
+  existingHeader: string;
+  existingFooter: string;
+  subreddit: string;
+  username: string;
+  permalink: string;
+  kind: string;
+}): string {
+  return buildRapidRemovalMessageParts(input).message;
 }
 
 /* --------------------------------------------------------- riepilogo autore */
@@ -760,7 +857,8 @@ export function formatAuthorSummary(
     .filter(Boolean)
     .slice(0, 2);
   if (notes.length > 0) {
-    summary += `\nMod note: ${notes.map((note) => truncate(note, 120)).join(' | ')}`;
+    summary += `\nUltima mod note: ${truncate(notes[0] ?? '', 160)}`;
+    if (notes.length > 1) summary += ` | precedente: ${truncate(notes[1] ?? '', 120)}`;
   }
   return summary;
 }

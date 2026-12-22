@@ -72,7 +72,7 @@
       },
       {
         "label": "Preferenze rimozione con doppio motivo…",
-        "description": "Preferenze personali per Rimuovi con doppio motivo: lock e modifica prima di inviare (solo moderatori).",
+        "description": "Preferenze personali per Rimuovi con doppio motivo: lock, sticky, distinguish, nota mod e modifica prima di inviare (solo moderatori).",
         "forUserType": "moderator",
         "location": "subreddit",
         "endpoint": "/internal/menu/rapid-remover-preferences"
@@ -476,6 +476,12 @@
             "label": "Rimozione con doppio motivo · domini social da segnalare",
             "helpText": "Separati da virgola, es. onlyfans.com.",
             "defaultValue": ""
+          },
+          "rapidRemoverAddModNoteDefault": {
+            "type": "boolean",
+            "label": "Rimozione con doppio motivo · aggiungi nota mod all'utente (predefinito)",
+            "helpText": "Se attivo, il form propone di aggiungere una mod note nativa all'autore con i motivi. Ogni moderatore può cambiarlo nelle preferenze personali.",
+            "defaultValue": false
           }
         }
       },

@@ -63,6 +63,7 @@ export interface BotSettings {
   rapidRemoverRepeatBansThreshold: number;
   rapidRemoverRepeatMutesThreshold: number;
   rapidRemoverFlaggedSocialDomains: string;
+  rapidRemoverAddModNoteDefault: boolean;
   // Commenti in evidenza
   spotlightMode: Mode;
   spotlightMaxComments: number;
@@ -159,6 +160,7 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   rapidRemoverRepeatBansThreshold: 1,
   rapidRemoverRepeatMutesThreshold: 0,
   rapidRemoverFlaggedSocialDomains: '',
+  rapidRemoverAddModNoteDefault: false,
   spotlightMode: 'off',
   spotlightMaxComments: 10,
   spotlightShowAuthor: true,
@@ -276,6 +278,7 @@ export function parseSettings(rawInput: unknown): BotSettings {
     rapidRemoverRepeatBansThreshold: Math.max(0, num(raw, 'rapidRemoverRepeatBansThreshold')),
     rapidRemoverRepeatMutesThreshold: Math.max(0, num(raw, 'rapidRemoverRepeatMutesThreshold')),
     rapidRemoverFlaggedSocialDomains: str(raw, 'rapidRemoverFlaggedSocialDomains'),
+    rapidRemoverAddModNoteDefault: bool(raw, 'rapidRemoverAddModNoteDefault'),
     spotlightMode: mode(raw, 'spotlightMode'),
     spotlightMaxComments: Math.min(50, Math.max(1, num(raw, 'spotlightMaxComments'))),
     spotlightShowAuthor: bool(raw, 'spotlightShowAuthor'),
