@@ -465,7 +465,7 @@ export interface RemovalReasonOption {
 }
 
 /**
- * Risolve il motivo Rimozione con motivo: testo libero del mod, poi messaggio
+ * Risolve il motivo Rimozione con doppio motivo: testo libero del mod, poi messaggio
  * del motivo salvato selezionato, infine motivo di riserva.
  */
 export function resolveRemovalReason(input: {
@@ -509,7 +509,7 @@ function firstBoolean(
 }
 
 /**
- * Priorità dei default Rimozione con motivo: override del form di modifica,
+ * Priorità dei default Rimozione con doppio motivo: override del form di modifica,
  * poi preferenze personali del moderatore, poi impostazioni subreddit.
  */
 export function resolveRapidRemoverDefaults(input: {
@@ -565,7 +565,7 @@ function removalTemplateMap(
   };
 }
 
-/** Espande i segnaposto Rimozione con motivo, inclusa la pluralizzazione inglese. */
+/** Espande i segnaposto Rimozione con doppio motivo, inclusa la pluralizzazione inglese. */
 export function expandRemovalTemplate(
   template: string,
   values: RemovalTemplateValues,
@@ -612,7 +612,7 @@ export function stripExistingHeaderFooter(
 }
 
 /**
- * Compone il messaggio Rimozione con motivo: 0 motivi = nessun commento,
+ * Compone il messaggio Rimozione con doppio motivo: 0 motivi = nessun commento,
  * 1 motivo = header/footer singoli, più motivi = header/footer multipli
  * con elenco puntato ({reasons} oppure inserito tra header e footer).
  */

@@ -166,7 +166,7 @@ async function fetchNativeRemovalReasons(
   }
 }
 
-/* ------------------------------------------- Rimozione con motivo: preferenze mod */
+/* ------------------------------------------- Rimozione con doppio motivo: preferenze mod */
 
 const rapidPrefsKey = (username: string): string =>
   `manualActions:rapidPrefs:${username.toLocaleLowerCase('en-US')}`;
@@ -216,9 +216,9 @@ export async function menuRapidPreferences(
     showForm: {
       name: 'rapidRemoverPreferencesForm',
       form: {
-        title: 'Preferenze rimozione con motivo',
+        title: 'Preferenze rimozione con doppio motivo',
         description:
-          'Preferenze personali per "Rimuovi con motivo": valgono solo per te e ' +
+          'Preferenze personali per "Rimuovi con doppio motivo": valgono solo per te e ' +
           'hanno priorità sulle impostazioni del subreddit.',
         acceptLabel: 'Salva preferenze',
         cancelLabel: 'Annulla',
@@ -284,10 +284,10 @@ export async function formRapidPreferences(
       String((Number.isFinite(current) ? current : 0) + 1)
     );
   }
-  return toast('Preferenze rimozione con motivo salvate.', 'success');
+  return toast('Preferenze rimozione con doppio motivo salvate.', 'success');
 }
 
-/* ---------------------------------------------- Rimozione con motivo: riepilogo autore */
+/* ---------------------------------------------- Rimozione con doppio motivo: riepilogo autore */
 
 const AUTHOR_CACHE_TTL_SECONDS = 6 * 3600;
 const MODLOG_SCAN_LIMIT = 1000;
@@ -398,7 +398,7 @@ async function authorSummaryText(
   }
 }
 
-/* ------------------------------------------------- Rimozione con motivo: menu/form */
+/* ------------------------------------------------- Rimozione con doppio motivo: menu/form */
 
 interface RapidTarget {
   targetId: string;
@@ -495,7 +495,7 @@ export async function menuRapidRemover(
     showForm: {
       name: 'rapidRemoverForm',
       form: {
-        title: 'Rimuovi con motivo',
+        title: 'Rimuovi con doppio motivo',
         description:
           `${summary}\n\n` +
           (mode === 'live'
@@ -782,7 +782,7 @@ export async function formVoice(bot: BotSettings, valuesInput: FormValues): Prom
   }
 }
 
-/* ------------------------------------------------------------ Rimozione con motivo */
+/* ------------------------------------------------------------ Rimozione con doppio motivo */
 
 async function publishReasonComment(input: {
   postId: T3;

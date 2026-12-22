@@ -36,7 +36,7 @@ Moderator-only menu actions use confirmation forms:
 
 - **Comment Mop** — bulk-removes and/or locks comments under a post or comment, in batches, with a final modmail report. Distinguished comments and comments that are already removed and locked are always skipped; this cannot be disabled.
 - **Official moderator reply** — publishes an official moderator comment without removing the content, with optional pin, lock, and distinguish.
-- **Remove with reason** — removes the post or comment immediately when the moderator opens the form, then lets them pick one or more saved subreddit removal reasons and/or write a custom reason. The reason is delivered only as a distinguished sticky comment (never a DM), optionally locked. A single reason uses the single header/footer; multiple reasons use the multi header/footer with `{count}`, `{reasons}`, `{author}`, `{subreddit}`, `{kind}`, and `{link}`/`{url}` placeholders, and pre-existing header/footer text can be stripped from individual reasons before they are combined. An optional edit step lets the moderator adjust the markdown and the lock choices before publishing. The form shows a compact author summary (account age, karma, recent removals/bans/mutes from the mod log, linked social domains, and latest mod notes, with ⚠️ flags over configurable thresholds).
+- **Remove with multiple reasons** — removes the post or comment immediately when the moderator opens the form, then lets them pick one or more saved subreddit removal reasons and/or write a custom reason. The reason is delivered only as a distinguished sticky comment (never a DM), optionally locked. A single reason uses the single header/footer; multiple reasons use the multi header/footer with `{count}`, `{reasons}`, `{author}`, `{subreddit}`, `{kind}`, and `{link}`/`{url}` placeholders, and pre-existing header/footer text can be stripped from individual reasons before they are combined. An optional edit step lets the moderator adjust the markdown and the lock choices before publishing. The form shows a compact author summary (account age, karma, recent removals/bans/mutes from the mod log, linked social domains, and latest mod notes, with ⚠️ flags over configurable thresholds).
 
 ### Highlighted comments
 
@@ -62,8 +62,8 @@ A master switch sits above all modules: **Off** stops everything, **Shadow** pre
 | --- | --- | --- |
 | Mop commenti… | Post or comment | Bulk-remove and/or lock comments below the selected content. |
 | Voce dei mod / risposta ufficiale… | Post or comment | Publish an official moderator comment. |
-| Rimuovi con motivo… | Post or comment | Remove content immediately and add one or more reasons as a sticky comment. |
-| Preferenze rimozione con motivo… | Subreddit | Per-moderator lock/edit defaults for remove-with-reason, plus author-summary cache reset. |
+| Rimuovi con doppio motivo… | Post or comment | Remove content immediately and add one or more reasons as a sticky comment. |
+| Preferenze rimozione con doppio motivo… | Subreddit | Per-moderator lock/edit defaults for remove-with-multiple-reasons, plus author-summary cache reset. |
 | Metti in evidenza… | Comment | Add this comment to the post's highlighted comments (moderators only). |
 | Rimuovi dall'evidenza… | Comment | Remove this comment from the post's highlighted comments (moderators only). |
 | Bot health check | Subreddit | Show module modes, last trigger, and last error. |
@@ -121,7 +121,7 @@ Settings are organized into seven groups with 75 fields. Setting keys are listed
 
 | Setting | Purpose | Default |
 | --- | --- | --- |
-| `manualActionsMode` | Mode for Comment Mop, official moderator reply, and Remove with reason. | `off` |
+| `manualActionsMode` | Mode for Comment Mop, official moderator reply, and Remove with multiple reasons. | `off` |
 | `mopDefaultRemove` | Default Remove choice in the Comment Mop form. | `true` |
 | `mopDefaultLock` | Default Lock choice in the Comment Mop form. | `true` |
 | `mopMaxComments` | Maximum comments processed per Comment Mop batch. | `200` |
@@ -195,7 +195,7 @@ Notification payloads can include the subreddit name, post or comment author, ti
 
 ## Data handling
 
-BoToLa stores operational state in the app’s Redis storage on Reddit: a short-lived snapshot of public posts and comments (author, title, truncated body, and permalink) for edit notifications and Admin action alerts, idempotency keys, the shadow log, health state, pinned-thread tracking, Comment Mop batch state, per-moderator remove-with-reason preferences, highlighted-comment state per post, a short-lived author-summary cache, and the Discord notification queue. Content deleted by its author is purged from the cache immediately. Content removed by moderators or Admins is kept only briefly for moderator notifications and then expires.
+BoToLa stores operational state in the app’s Redis storage on Reddit: a short-lived snapshot of public posts and comments (author, title, truncated body, and permalink) for edit notifications and Admin action alerts, idempotency keys, the shadow log, health state, pinned-thread tracking, Comment Mop batch state, per-moderator remove-with-multiple-reasons preferences, highlighted-comment state per post, a short-lived author-summary cache, and the Discord notification queue. Content deleted by its author is purged from the cache immediately. Content removed by moderators or Admins is kept only briefly for moderator notifications and then expires.
 
 See [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
 
@@ -210,6 +210,10 @@ Built with Devvit Web (`@devvit/web` 0.15.8), Vite, and ESLint. Unit tests cover
 
 ## Changelog
 
+### v0.0.7 — 2026-12-22
+
+- Renamed the removal action to "Rimuovi con doppio motivo" (remove with multiple reasons) across moderator menus, forms, toasts, preferences, and settings labels ("Rimozione con doppio motivo · …"); setting keys are unchanged.
+
 ### v0.0.6 — 2026-12-22
 
 - Technical form fields (content/post IDs, author, permalink, available removal reasons) are now disabled in every moderator form, with clean labels. Because disabled fields may not be returned on submit, the technical state is also saved server-side in Redis when a form is shown (per moderator and form, 30-minute TTL) and used as a fallback if the submitted values are missing or empty; submitted values take precedence when present.
@@ -217,12 +221,12 @@ Built with Devvit Web (`@devvit/web` 0.15.8), Vite, and ESLint. Unit tests cover
 ### v0.0.5 — 2026-12-22
 
 - Highlighted comments: moderators can highlight multiple comments from multiple people in the same post from the comment menu; blocks are collected in one distinguished sticky comment with optional moderator notes, author display, original-comment links, configurable header/footer (`{count}`, `{subreddit}`), per-post maximum, and optional sticky lock. The sticky stays in sync when a highlighted comment is edited, deleted, removed, or marked as spam, and is deleted when the last highlighted comment is removed. No post flair is applied.
-- Settings labels for remove-with-reason are now in Italian ("Rimozione con motivo · …"); setting keys are unchanged.
+- Settings labels for remove-with-multiple-reasons are now in Italian ("Rimozione con doppio motivo · …"); setting keys are unchanged.
 - Settings grew from 69 to 75 fields (seven groups).
 
 ### v0.0.4 — 2026-12-22
 
-- Remove with reason now removes content immediately when the form opens, supports multiple saved reasons plus a custom reason, multi-reason header/footer placeholders, stripping of pre-existing header/footer text from individual reasons, and an optional edit-before-publishing step.
+- Remove with multiple reasons now removes content immediately when the form opens, supports multiple saved reasons plus a custom reason, multi-reason header/footer placeholders, stripping of pre-existing header/footer text from individual reasons, and an optional edit-before-publishing step.
 - Per-moderator preferences for lock/edit defaults, and a compact author summary with configurable ⚠️ thresholds in the removal form.
 - Default lock for removed posts is now off (removed comments and the reason comment still lock by default). Reasons are still delivered only as a sticky comment, never by DM.
 - Settings grew from 61 to 69 fields.
@@ -231,8 +235,8 @@ Built with Devvit Web (`@devvit/web` 0.15.8), Vite, and ESLint. Unit tests cover
 
 - Settings reorganized into six groups (61 fields), with simpler labels and shorter help text. Placeholder settings for features that are not implemented were removed.
 - Comment Mop now always skips distinguished comments and comments that are already removed and locked.
-- Remove with reason no longer sends DMs to the author.
+- Remove with multiple reasons no longer sends DMs to the author.
 
 ### v0.0.2 — 2026-12-18
 
-- Initial release: Discord notification feeds, Admin action alerts with optional re-removal safeguard, lock removed content, suggested comment sort (default Q&A), pinned megathread archiver, priority reports, manual moderator actions (Comment Mop, official reply, and remove with reason), health check and shadow log, and off/shadow/live modes for every module.
+- Initial release: Discord notification feeds, Admin action alerts with optional re-removal safeguard, lock removed content, suggested comment sort (default Q&A), pinned megathread archiver, priority reports, manual moderator actions (Comment Mop, official reply, and remove with multiple reasons), health check and shadow log, and off/shadow/live modes for every module.

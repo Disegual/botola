@@ -61,7 +61,7 @@ test('settings: default tutti OFF, flatten gruppi, coercizioni', () => {
   assert.equal(bot.spotlightLockSticky, true);
   assert.equal(bot.lockRemovedPosts, true);
   assert.equal(bot.mopDefaultLock, true);
-  // Allineamento settings reali 2026-12-16: Q&A di default, Rimozione con motivo
+  // Allineamento settings reali 2026-12-16: Q&A di default, Rimozione con doppio motivo
   // lock ON + motivi nativi, archiver MegaThread senza età.
   assert.equal(bot.commentSortValue, 'QA');
   assert.equal(bot.rapidRemoverLockRemoved, false);
@@ -347,7 +347,7 @@ test('testo rimozione: header/footer esatti recuperati, placeholder {{}}', () =>
   assert.ok(commentText.includes('Motivo https://example.test/p'));
 });
 
-test('rimozione con motivo: motivi nativi, testo libero, fallback Nessuno', () => {
+test('rimozione con doppio motivo: motivi nativi, testo libero, fallback Nessuno', () => {
   const native = [
     { id: 'r1', title: 'Spam', message: 'Niente spam, {{author}}.' },
     { id: 'r2', title: 'Off-topic', message: 'Fuori tema.' },
@@ -403,7 +403,7 @@ test('discord: validazione webhook, embed clamp, niente ping default', () => {
   assert.deepEqual(ping['allowed_mentions'], { parse: ['users', 'roles'] });
 });
 
-test('rimozione con motivo multi: composizione, {reasons}/{count}, pluralizzazione', () => {
+test('rimozione con doppio motivo multi: composizione, {reasons}/{count}, pluralizzazione', () => {
   const base = {
     header: 'Header {{author}}',
     footer: 'Footer',
@@ -452,7 +452,7 @@ test('rimozione con motivo multi: composizione, {reasons}/{count}, pluralizzazio
   );
 });
 
-test('rimozione con motivo multi: filtro header/footer esistenti dai motivi', () => {
+test('rimozione con doppio motivo multi: filtro header/footer esistenti dai motivi', () => {
   const values = {
     subreddit: 'VintedItalia',
     username: 'mario',
@@ -510,7 +510,7 @@ test('rimozione con motivo multi: filtro header/footer esistenti dai motivi', ()
   assert.equal(composed, 'Multi 2:\n\n- Spam.\n- Off-topic.\n\nFine');
 });
 
-test('rimozione con motivo: priorità default lock edit > preferenze > settings', () => {
+test('rimozione con doppio motivo: priorità default lock edit > preferenze > settings', () => {
   const settings = {
     lockRemovedPost: false,
     lockRemovedComment: true,
