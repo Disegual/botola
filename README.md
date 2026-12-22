@@ -36,7 +36,7 @@ Moderator-only menu actions use confirmation forms:
 
 - **Comment Mop** — bulk-removes and/or locks comments under a post or comment, in batches, with a final modmail report. Distinguished comments and comments that are already removed and locked are always skipped; this cannot be disabled.
 - **Official moderator reply** — publishes an official moderator comment without removing the content, with optional pin, lock, and distinguish.
-- **Remove with reason** — removes a post or comment using a saved subreddit removal reason or free text, with optional locking and a locked sticky comment containing the reason. It does not send a DM to the author.
+- **Remove with reason** — removes the post or comment immediately when the moderator opens the form, then lets them pick one or more saved subreddit removal reasons and/or write a custom reason. The reason is delivered only as a distinguished sticky comment (never a DM), optionally locked. A single reason uses the single header/footer; multiple reasons use the multi header/footer with `{count}`, `{reasons}`, `{author}`, `{subreddit}`, `{kind}`, and `{link}`/`{url}` placeholders, and pre-existing header/footer text can be stripped from individual reasons before they are combined. An optional edit step lets the moderator adjust the markdown and the lock choices before publishing. The form shows a compact author summary (account age, karma, recent removals/bans/mutes from the mod log, linked social domains, and latest mod notes, with ⚠️ flags over configurable thresholds).
 
 ### Health check and shadow log
 
@@ -58,7 +58,8 @@ A master switch sits above all modules: **Off** stops everything, **Shadow** pre
 | --- | --- | --- |
 | Mop commenti… | Post or comment | Bulk-remove and/or lock comments below the selected content. |
 | Voce dei mod / risposta ufficiale… | Post or comment | Publish an official moderator comment. |
-| Rimuovi con motivo… | Post or comment | Remove content with a reason and an optional locked sticky comment. |
+| Rimuovi con motivo… | Post or comment | Remove content immediately and add one or more reasons as a sticky comment. |
+| Preferenze rimozione rapida… | Subreddit | Per-moderator lock/edit defaults for remove-with-reason, plus author-summary cache reset. |
 | Bot health check | Subreddit | Show module modes, last trigger, and last error. |
 | Shadow log | Subreddit | Show recent actions recorded in shadow mode. |
 
@@ -66,7 +67,7 @@ Menu actions are moderator-only and moderator permission is checked again on the
 
 ## Settings
 
-Settings are organized into six groups with 61 fields. Setting keys are listed so moderators and maintainers can match this document to the app configuration exactly. All module modes default to `off`, and all webhook fields default to empty.
+Settings are organized into six groups with 69 fields. Setting keys are listed so moderators and maintainers can match this document to the app configuration exactly. All module modes default to `off`, and all webhook fields default to empty.
 
 > Discord webhook URLs entered in subreddit settings are visible to anyone who can access the app settings page. Limit access to trusted moderators. Webhooks must use the `https://discord.com/api/webhooks/…` form.
 
@@ -123,11 +124,19 @@ Settings are organized into six groups with 61 fields. Setting keys are listed s
 | `voiceDefaultDistinguish` | Default Distinguish choice for an official moderator reply. | `true` |
 | `rapidRemoverHeader` | Opening text of the removal message; supports `{{author}}`, `{{subreddit}}`, and `{{kind}}`. | `Ciao {{author}}, grazie per aver partecipato a r/{{subreddit}}. Il tuo {{kind}} è stato rimosso per questo motivo:` |
 | `rapidRemoverFooter` | Closing text of the removal message. | `Ti consigliamo di **leggere le [regole](https://www.reddit.com/r/VintedItalia/wiki/rules/)** per evitare violazioni future. Se hai dubbi o ritieni che la rimozione sia avvenuta per errore, **contattaci via [modmail](https://www.reddit.com/message/compose?to=r/VintedItalia)**. ^(Questo messaggio è stato generato automaticamente da un bot)` |
-| `rapidRemoverStickyComment` | Leave a locked sticky comment containing the removal reason. | `true` |
-| `rapidRemoverLockRemoved` | Lock a removed post by default. | `true` |
+| `rapidRemoverStickyComment` | Lock the sticky reason comment by default. | `true` |
+| `rapidRemoverLockRemoved` | Lock a removed post by default. | `false` |
 | `rapidRemoverLockRemovedComments` | Lock a removed comment by default. | `true` |
 | `rapidRemoverUseExistingRemovalReasons` | Offer the subreddit's saved removal reasons in the form. | `true` |
-| `rapidRemoverRemovalReasonFallback` | Reason used when the moderator selects or writes none. | `Nessuno` |
+| `rapidRemoverRemovalReasonFallback` | Legacy fallback text; with no reasons selected, no reason comment is published. | `Nessuno` |
+| `rapidRemoverMultiHeader` | Opening text when multiple reasons are selected; supports `{count}`, `{reasons}`, `{author}`, `{subreddit}`, `{kind}`, `{link}`, `{url}`, and `{count} reason(s)` pluralization. | `Grazie per il tuo contributo su /r/{subreddit}!\n\nIl tuo contenuto è stato rimosso a causa di **{count}** violazione/i delle regole della community:` |
+| `rapidRemoverMultiFooter` | Closing text when multiple reasons are selected. | `*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)` |
+| `rapidRemoverExistingHeader` | Existing header text stripped from individual reasons before combining multiple reasons. | _(empty)_ |
+| `rapidRemoverExistingFooter` | Existing footer text stripped from individual reasons before combining multiple reasons. | `*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)^` |
+| `rapidRemoverRepeatRemovalsThreshold` | Author summary flags ⚠️ when recent removals exceed this. | `1` |
+| `rapidRemoverRepeatBansThreshold` | Author summary flags ⚠️ when recent bans exceed this. | `1` |
+| `rapidRemoverRepeatMutesThreshold` | Author summary flags ⚠️ when recent mutes exceed this. | `0` |
+| `rapidRemoverFlaggedSocialDomains` | Comma-separated linked social domains flagged ⚠️ in the author summary. | _(empty)_ |
 
 ### Content
 
@@ -169,7 +178,7 @@ Notification payloads can include the subreddit name, post or comment author, ti
 
 ## Data handling
 
-BoToLa stores operational state in the app’s Redis storage on Reddit: a short-lived snapshot of public posts and comments (author, title, truncated body, and permalink) for edit notifications and Admin action alerts, idempotency keys, the shadow log, health state, pinned-thread tracking, Comment Mop batch state, and the Discord notification queue. Content deleted by its author is purged from the cache immediately. Content removed by moderators or Admins is kept only briefly for moderator notifications and then expires.
+BoToLa stores operational state in the app’s Redis storage on Reddit: a short-lived snapshot of public posts and comments (author, title, truncated body, and permalink) for edit notifications and Admin action alerts, idempotency keys, the shadow log, health state, pinned-thread tracking, Comment Mop batch state, per-moderator remove-with-reason preferences, a short-lived author-summary cache, and the Discord notification queue. Content deleted by its author is purged from the cache immediately. Content removed by moderators or Admins is kept only briefly for moderator notifications and then expires.
 
 See [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
 
@@ -183,6 +192,13 @@ npm test        # typecheck + lint + unit tests + config check + build
 Built with Devvit Web (`@devvit/web` 0.15.8), Vite, and ESLint. Unit tests cover the pure logic in `src/core/`. The config check verifies that settings, defaults, and endpoints declared in `devvit.json` match the code and that every module defaults to off.
 
 ## Changelog
+
+### v0.0.4 — 2026-12-22
+
+- Remove with reason now removes content immediately when the form opens, supports multiple saved reasons plus a custom reason, multi-reason header/footer placeholders, stripping of pre-existing header/footer text from individual reasons, and an optional edit-before-publishing step.
+- Per-moderator preferences for lock/edit defaults, and a compact author summary with configurable ⚠️ thresholds in the removal form.
+- Default lock for removed posts is now off (removed comments and the reason comment still lock by default). Reasons are still delivered only as a sticky comment, never by DM.
+- Settings grew from 61 to 69 fields.
 
 ### v0.0.3 — 2026-12-22
 

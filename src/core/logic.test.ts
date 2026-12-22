@@ -6,7 +6,10 @@ import {
   archiverMatches,
   buildDiscordPayload,
   buildEmbed,
+  buildRapidRemovalMessage,
   buildRemovalText,
+  expandRemovalTemplate,
+  formatAuthorSummary,
   cooldownBucket,
   dedupeKey,
   effectiveMode,
@@ -19,7 +22,9 @@ import {
   parseMode,
   parseSuggestedSort,
   protectDecision,
+  resolveRapidRemoverDefaults,
   resolveRemovalReason,
+  stripExistingHeaderFooter,
   sortDecision,
 } from './logic.js';
 import {
@@ -51,7 +56,7 @@ test('settings: default tutti OFF, flatten gruppi, coercizioni', () => {
   // Allineamento settings reali 2026-12-16: Q&A di default, Rapid Remover
   // lock ON + motivi nativi, archiver MegaThread senza età.
   assert.equal(bot.commentSortValue, 'QA');
-  assert.equal(bot.rapidRemoverLockRemoved, true);
+  assert.equal(bot.rapidRemoverLockRemoved, false);
   assert.equal(bot.rapidRemoverLockRemovedComments, true);
   assert.equal(bot.rapidRemoverUseExistingRemovalReasons, true);
   assert.equal(bot.rapidRemoverRemovalReasonFallback, 'Nessuno');
@@ -388,4 +393,182 @@ test('discord: validazione webhook, embed clamp, niente ping default', () => {
   const ping = buildDiscordPayload({ embed, pingText: '<@&123>' });
   assert.equal(ping['content'], '<@&123>');
   assert.deepEqual(ping['allowed_mentions'], { parse: ['users', 'roles'] });
+});
+
+test('rapid remover multi: composizione, {reasons}/{count}, pluralizzazione', () => {
+  const base = {
+    header: 'Header {{author}}',
+    footer: 'Footer',
+    multiHeader: 'Rimosso per {count} reason(s), {author}:',
+    multiFooter: 'Fine {subreddit} {link}',
+    existingHeader: '',
+    existingFooter: '',
+    subreddit: 'VintedItalia',
+    username: 'mario',
+    permalink: 'https://www.reddit.com/r/VintedItalia/comments/x',
+    kind: 'post',
+  };
+  assert.equal(buildRapidRemovalMessage({ ...base, reasons: [] }), '');
+  assert.equal(
+    buildRapidRemovalMessage({ ...base, reasons: ['Spam.'] }),
+    'Header mario\n\nSpam.\n\nFooter'
+  );
+  // Senza {reasons} in header/footer: elenco puntato inserito in mezzo.
+  assert.equal(
+    buildRapidRemovalMessage({ ...base, reasons: ['Spam.', 'Off-topic.'] }),
+    'Rimosso per 2 reasons, mario:\n\n- Spam.\n- Off-topic.\n\n' +
+      'Fine VintedItalia https://www.reddit.com/r/VintedItalia/comments/x'
+  );
+  // Con {reasons} nel footer: niente elenco duplicato.
+  const withPlaceholder = buildRapidRemovalMessage({
+    ...base,
+    multiHeader: 'Motivi:',
+    multiFooter: '{reasons}\n\nFine',
+    reasons: ['A', 'B', 'C'],
+  });
+  assert.equal(withPlaceholder, 'Motivi:\n\n- A\n- B\n- C\n\nFine');
+  // Pluralizzazione singolare e segnaposto {url}/{kind}.
+  const values = {
+    subreddit: 'VintedItalia',
+    username: 'mario',
+    permalink: 'https://example.test/p',
+    kind: 'commento',
+  };
+  assert.equal(
+    expandRemovalTemplate('{count} reason(s) per {kind}: {url}', values, { count: '1' }),
+    '1 reason per commento: https://example.test/p'
+  );
+  assert.equal(
+    expandRemovalTemplate('{count} reason(s)', values, { count: '3' }),
+    '3 reasons'
+  );
+});
+
+test('rapid remover multi: filtro header/footer esistenti dai motivi', () => {
+  const values = {
+    subreddit: 'VintedItalia',
+    username: 'mario',
+    permalink: 'https://example.test/p',
+    kind: 'post',
+  };
+  const existingFooter = 'Leggi le regole di r/{subreddit}.^';
+  assert.equal(
+    stripExistingHeaderFooter(
+      'Niente spam.\n\nLeggi le regole di r/VintedItalia.^',
+      '',
+      existingFooter,
+      values
+    ),
+    'Niente spam.'
+  );
+  // Confronto letterale (segnaposto non espanso nel motivo).
+  assert.equal(
+    stripExistingHeaderFooter(
+      'Niente spam. Leggi le regole di r/{subreddit}.^',
+      '',
+      existingFooter,
+      values
+    ),
+    'Niente spam.'
+  );
+  // Case-sensitive: variante diversa non viene toccata.
+  assert.equal(
+    stripExistingHeaderFooter(
+      'Niente spam. leggi le regole di r/VintedItalia.^',
+      '',
+      existingFooter,
+      values
+    ),
+    'Niente spam. leggi le regole di r/VintedItalia.^'
+  );
+  assert.equal(
+    stripExistingHeaderFooter('Ciao mario!\n\nSpam.', 'Ciao {author}!', '', values),
+    'Spam.'
+  );
+  // Il filtro si applica anche nella composizione multi-motivo.
+  const composed = buildRapidRemovalMessage({
+    reasons: ['Spam.\n\nLeggi le regole di r/VintedItalia.^', 'Off-topic.'],
+    header: 'H',
+    footer: 'F',
+    multiHeader: 'Multi {count}:',
+    multiFooter: 'Fine',
+    existingHeader: '',
+    existingFooter,
+    subreddit: 'VintedItalia',
+    username: 'mario',
+    permalink: 'https://example.test/p',
+    kind: 'post',
+  });
+  assert.equal(composed, 'Multi 2:\n\n- Spam.\n- Off-topic.\n\nFine');
+});
+
+test('rapid remover: priorità default lock edit > preferenze > settings', () => {
+  const settings = {
+    lockRemovedPost: false,
+    lockRemovedComment: true,
+    lockReasonComment: true,
+  };
+  // Solo settings: post OFF, commento ON, commento motivo ON.
+  assert.deepEqual(
+    resolveRapidRemoverDefaults({ isPost: true, settings }),
+    { lockTarget: false, lockReasonComment: true, editBeforeAdding: false }
+  );
+  assert.equal(
+    resolveRapidRemoverDefaults({ isPost: false, settings }).lockTarget,
+    true
+  );
+  // Preferenze personali sopra le settings.
+  const prefs = {
+    lockRemovedPost: true,
+    lockRemovedComment: false,
+    lockReasonComment: false,
+    editBeforeAdding: true,
+  };
+  assert.deepEqual(
+    resolveRapidRemoverDefaults({ isPost: true, settings, preferences: prefs }),
+    { lockTarget: true, lockReasonComment: false, editBeforeAdding: true }
+  );
+  assert.equal(
+    resolveRapidRemoverDefaults({ isPost: false, settings, preferences: prefs })
+      .lockTarget,
+    false
+  );
+  // Override form di modifica sopra tutto.
+  assert.deepEqual(
+    resolveRapidRemoverDefaults({
+      isPost: true,
+      settings,
+      preferences: prefs,
+      editOverrides: { lockTarget: false, lockReasonComment: true },
+    }),
+    { lockTarget: false, lockReasonComment: true, editBeforeAdding: true }
+  );
+});
+
+test('riepilogo autore: soglie oltre, account nuovo, karma, social', () => {
+  const now = 1_000 * 86_400_000;
+  const summary = formatAuthorSummary(
+    {
+      username: 'mario',
+      createdAtMs: now - 10 * 86_400_000,
+      linkKarma: -5,
+      commentKarma: 100,
+      removals: 2,
+      bans: 1,
+      mutes: 1,
+      socialDomains: ['onlyfans.com', 'instagram.com'],
+      modNotes: ['Già avvisato'],
+    },
+    { removals: 1, bans: 1, mutes: 0 },
+    ['onlyfans.com'],
+    now
+  );
+  assert.ok(summary.includes('u/mario'));
+  assert.ok(summary.includes('account: 10 giorni ⚠️'));
+  assert.ok(summary.includes('karma post -5 · commenti 100 ⚠️'));
+  // Oltre la soglia: rimozioni 2>1 ⚠️, ban 1 non >1, mute 1>0 ⚠️.
+  assert.ok(summary.includes('rimozioni recenti 2 ⚠️ · ban 1 · mute 1 ⚠️'));
+  assert.ok(summary.includes('onlyfans.com ⚠️'));
+  assert.ok(summary.includes('instagram.com'));
+  assert.ok(summary.includes('Mod note: Già avvisato'));
 });

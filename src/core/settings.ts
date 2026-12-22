@@ -55,6 +55,14 @@ export interface BotSettings {
   rapidRemoverLockRemovedComments: boolean;
   rapidRemoverUseExistingRemovalReasons: boolean;
   rapidRemoverRemovalReasonFallback: string;
+  rapidRemoverMultiHeader: string;
+  rapidRemoverMultiFooter: string;
+  rapidRemoverExistingHeader: string;
+  rapidRemoverExistingFooter: string;
+  rapidRemoverRepeatRemovalsThreshold: number;
+  rapidRemoverRepeatBansThreshold: number;
+  rapidRemoverRepeatMutesThreshold: number;
+  rapidRemoverFlaggedSocialDomains: string;
   // Contenuti
   lockRemovedMode: Mode;
   lockRemovedReadLogs: boolean;
@@ -87,6 +95,11 @@ export const DEFAULT_REPORT_KEYWORDS =
 // Testi predefiniti del messaggio di rimozione.
 export const DEFAULT_REMOVAL_HEADER =
   'Ciao {{author}}, grazie per aver partecipato a r/{{subreddit}}. Il tuo {{kind}} è stato rimosso per questo motivo:';
+export const DEFAULT_REMOVAL_MULTI_HEADER =
+  'Grazie per il tuo contributo su /r/{subreddit}!\n\nIl tuo contenuto è stato rimosso a causa di **{count}** violazione/i delle regole della community:';
+export const DEFAULT_REMOVAL_MULTI_FOOTER =
+  '*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)';
+export const DEFAULT_REMOVAL_EXISTING_FOOTER = `${DEFAULT_REMOVAL_MULTI_FOOTER}^`;
 export const DEFAULT_REMOVAL_FOOTER =
   'Ti consigliamo di **leggere le [regole](https://www.reddit.com/r/VintedItalia/wiki/rules/)** per evitare violazioni future. Se hai dubbi o ritieni che la rimozione sia avvenuta per errore, **contattaci via [modmail](https://www.reddit.com/message/compose?to=r/VintedItalia)**. ^(Questo messaggio è stato generato automaticamente da un bot)';
 
@@ -126,10 +139,18 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   rapidRemoverHeader: DEFAULT_REMOVAL_HEADER,
   rapidRemoverFooter: DEFAULT_REMOVAL_FOOTER,
   rapidRemoverStickyComment: true,
-  rapidRemoverLockRemoved: true,
+  rapidRemoverLockRemoved: false,
   rapidRemoverLockRemovedComments: true,
   rapidRemoverUseExistingRemovalReasons: true,
   rapidRemoverRemovalReasonFallback: 'Nessuno',
+  rapidRemoverMultiHeader: DEFAULT_REMOVAL_MULTI_HEADER,
+  rapidRemoverMultiFooter: DEFAULT_REMOVAL_MULTI_FOOTER,
+  rapidRemoverExistingHeader: '',
+  rapidRemoverExistingFooter: DEFAULT_REMOVAL_EXISTING_FOOTER,
+  rapidRemoverRepeatRemovalsThreshold: 1,
+  rapidRemoverRepeatBansThreshold: 1,
+  rapidRemoverRepeatMutesThreshold: 0,
+  rapidRemoverFlaggedSocialDomains: '',
   lockRemovedMode: 'off',
   lockRemovedReadLogs: true,
   lockRemovedPosts: true,
@@ -232,6 +253,14 @@ export function parseSettings(rawInput: unknown): BotSettings {
     rapidRemoverLockRemovedComments: bool(raw, 'rapidRemoverLockRemovedComments'),
     rapidRemoverUseExistingRemovalReasons: bool(raw, 'rapidRemoverUseExistingRemovalReasons'),
     rapidRemoverRemovalReasonFallback: str(raw, 'rapidRemoverRemovalReasonFallback'),
+    rapidRemoverMultiHeader: str(raw, 'rapidRemoverMultiHeader'),
+    rapidRemoverMultiFooter: str(raw, 'rapidRemoverMultiFooter'),
+    rapidRemoverExistingHeader: str(raw, 'rapidRemoverExistingHeader'),
+    rapidRemoverExistingFooter: str(raw, 'rapidRemoverExistingFooter'),
+    rapidRemoverRepeatRemovalsThreshold: Math.max(0, num(raw, 'rapidRemoverRepeatRemovalsThreshold')),
+    rapidRemoverRepeatBansThreshold: Math.max(0, num(raw, 'rapidRemoverRepeatBansThreshold')),
+    rapidRemoverRepeatMutesThreshold: Math.max(0, num(raw, 'rapidRemoverRepeatMutesThreshold')),
+    rapidRemoverFlaggedSocialDomains: str(raw, 'rapidRemoverFlaggedSocialDomains'),
     lockRemovedMode: mode(raw, 'lockRemovedMode'),
     lockRemovedReadLogs: bool(raw, 'lockRemovedReadLogs'),
     lockRemovedPosts: bool(raw, 'lockRemovedPosts'),

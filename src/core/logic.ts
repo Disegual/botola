@@ -482,6 +482,286 @@ export function resolveRemovalReason(input: {
   return { reason: input.fallback.trim() || 'Nessuno', source: 'fallback' };
 }
 
+
+export interface RapidRemoverPreferences {
+  lockRemovedPost?: boolean | undefined;
+  lockRemovedComment?: boolean | undefined;
+  lockReasonComment?: boolean | undefined;
+  editBeforeAdding?: boolean | undefined;
+}
+
+export interface RapidRemoverDefaults {
+  lockTarget: boolean;
+  lockReasonComment: boolean;
+  editBeforeAdding: boolean;
+}
+
+function firstBoolean(
+  ...candidates: readonly (boolean | undefined)[]
+): boolean {
+  for (const candidate of candidates) {
+    if (typeof candidate === 'boolean') return candidate;
+  }
+  return false;
+}
+
+/**
+ * Priorità dei default Rapid Remover: override del form di modifica,
+ * poi preferenze personali del moderatore, poi impostazioni subreddit.
+ */
+export function resolveRapidRemoverDefaults(input: {
+  isPost: boolean;
+  settings: {
+    lockRemovedPost: boolean;
+    lockRemovedComment: boolean;
+    lockReasonComment: boolean;
+  };
+  preferences?: RapidRemoverPreferences | undefined;
+  editOverrides?:
+    | { lockTarget?: boolean | undefined; lockReasonComment?: boolean | undefined }
+    | undefined;
+}): RapidRemoverDefaults {
+  const prefs = input.preferences ?? {};
+  return {
+    lockTarget: firstBoolean(
+      input.editOverrides?.lockTarget,
+      input.isPost ? prefs.lockRemovedPost : prefs.lockRemovedComment,
+      input.isPost
+        ? input.settings.lockRemovedPost
+        : input.settings.lockRemovedComment
+    ),
+    lockReasonComment: firstBoolean(
+      input.editOverrides?.lockReasonComment,
+      prefs.lockReasonComment,
+      input.settings.lockReasonComment
+    ),
+    editBeforeAdding: firstBoolean(prefs.editBeforeAdding, false),
+  };
+}
+
+export interface RemovalTemplateValues {
+  subreddit: string;
+  username: string;
+  permalink: string;
+  kind: string;
+}
+
+function removalTemplateMap(
+  values: RemovalTemplateValues,
+  extra: Record<string, string> = {}
+): Record<string, string> {
+  return {
+    subreddit: values.subreddit,
+    username: values.username,
+    author: values.username,
+    kind: values.kind,
+    permalink: values.permalink,
+    link: values.permalink,
+    url: values.permalink,
+    ...extra,
+  };
+}
+
+/** Espande i segnaposto Rapid Remover, inclusa la pluralizzazione inglese. */
+export function expandRemovalTemplate(
+  template: string,
+  values: RemovalTemplateValues,
+  extra: Record<string, string> = {}
+): string {
+  const count = Number(extra['count'] ?? '0');
+  const pluralized = template.replace(
+    /\{count\}\s+reason\(s\)/g,
+    `${Number.isFinite(count) ? count : 0} ${count === 1 ? 'reason' : 'reasons'}`
+  );
+  return fillTemplate(pluralized, removalTemplateMap(values, extra));
+}
+
+/**
+ * Toglie da un singolo motivo intestazione/piè di pagina già presenti.
+ * Confronto letterale e con segnaposto espansi, case-sensitive.
+ */
+export function stripExistingHeaderFooter(
+  reason: string,
+  existingHeader: string,
+  existingFooter: string,
+  values: RemovalTemplateValues
+): string {
+  let out = reason.trim();
+  const variants = (template: string): string[] => {
+    const raw = template.trim();
+    if (!raw) return [];
+    const expanded = expandRemovalTemplate(raw, values).trim();
+    return [...new Set([raw, expanded])].sort((a, b) => b.length - a.length);
+  };
+  for (const header of variants(existingHeader)) {
+    if (out.startsWith(header)) {
+      out = out.slice(header.length).trim();
+      break;
+    }
+  }
+  for (const footer of variants(existingFooter)) {
+    if (out.endsWith(footer)) {
+      out = out.slice(0, -footer.length).trim();
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * Compone il messaggio Rapid Remover: 0 motivi = nessun commento,
+ * 1 motivo = header/footer singoli, più motivi = header/footer multipli
+ * con elenco puntato ({reasons} oppure inserito tra header e footer).
+ */
+export function buildRapidRemovalMessage(input: {
+  reasons: readonly string[];
+  header: string;
+  footer: string;
+  multiHeader: string;
+  multiFooter: string;
+  existingHeader: string;
+  existingFooter: string;
+  subreddit: string;
+  username: string;
+  permalink: string;
+  kind: string;
+}): string {
+  const values: RemovalTemplateValues = {
+    subreddit: input.subreddit,
+    username: input.username,
+    permalink: input.permalink,
+    kind: input.kind,
+  };
+  const reasons = input.reasons
+    .map((reason) =>
+      stripExistingHeaderFooter(
+        reason,
+        input.existingHeader,
+        input.existingFooter,
+        values
+      )
+    )
+    .map((reason) => expandRemovalTemplate(reason, values).trim())
+    .filter((reason) => reason.length > 0);
+  if (reasons.length === 0) return '';
+  if (reasons.length === 1) {
+    return buildRemovalText({
+      header: input.header,
+      reason: reasons[0] ?? '',
+      footer: input.footer,
+      subreddit: input.subreddit,
+      username: input.username,
+      permalink: input.permalink,
+      kind: input.kind,
+    });
+  }
+  const bulletList = reasons
+    .map((reason) => `- ${reason.replace(/\n/g, '\n  ')}`)
+    .join('\n');
+  const extra = { count: String(reasons.length), reasons: bulletList };
+  const header = expandRemovalTemplate(input.multiHeader, values, extra).trim();
+  const footer = expandRemovalTemplate(input.multiFooter, values, extra).trim();
+  const hasReasonsPlaceholder =
+    /\{\{?reasons\}?\}/.test(input.multiHeader) ||
+    /\{\{?reasons\}?\}/.test(input.multiFooter);
+  const parts = hasReasonsPlaceholder
+    ? [header, footer]
+    : [header, bulletList, footer];
+  return parts.filter((part) => part.length > 0).join('\n\n');
+}
+
+/* --------------------------------------------------------- riepilogo autore */
+
+export interface AuthorSummaryData {
+  username: string;
+  createdAtMs?: number | undefined;
+  linkKarma?: number | undefined;
+  commentKarma?: number | undefined;
+  removals: number;
+  bans: number;
+  mutes: number;
+  socialDomains: readonly string[];
+  modNotes: readonly string[];
+}
+
+export function socialDomainOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLocaleLowerCase('en-US').replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+function formatAccountAge(createdAtMs: number, nowMs: number): string {
+  const days = Math.max(0, Math.floor((nowMs - createdAtMs) / 86_400_000));
+  if (days < 1) return 'oggi';
+  if (days < 30) return `${days} ${days === 1 ? 'giorno' : 'giorni'}`;
+  if (days < 365) {
+    const months = Math.floor(days / 30);
+    return `${months} ${months === 1 ? 'mese' : 'mesi'}`;
+  }
+  const years = Math.floor(days / 365);
+  return `${years} ${years === 1 ? 'anno' : 'anni'}`;
+}
+
+/**
+ * Riepilogo autore compatto per il form. Scelta interpretativa sulle
+ * soglie: ⚠️ quando il conteggio è OLTRE la soglia (soglia 1 = da 2 in
+ * su, soglia 0 = da 1 in su), come "repeat" dell'app originale.
+ */
+export function formatAuthorSummary(
+  data: AuthorSummaryData,
+  thresholds: { removals: number; bans: number; mutes: number },
+  flaggedSocialDomains: readonly string[],
+  nowMs: number
+): string {
+  const warn = (count: number, threshold: number): string =>
+    count > Math.max(0, threshold) ? ' ⚠️' : '';
+  const parts: string[] = [`u/${data.username}`];
+  if (data.createdAtMs !== undefined) {
+    const isNew = nowMs - data.createdAtMs < 30 * 86_400_000;
+    parts.push(
+      `account: ${formatAccountAge(data.createdAtMs, nowMs)}${isNew ? ' ⚠️' : ''}`
+    );
+  }
+  if (data.linkKarma !== undefined || data.commentKarma !== undefined) {
+    const link = data.linkKarma ?? 0;
+    const comment = data.commentKarma ?? 0;
+    parts.push(
+      `karma post ${link} · commenti ${comment}${link < 0 || comment < 0 ? ' ⚠️' : ''}`
+    );
+  }
+  parts.push(
+    `rimozioni recenti ${data.removals}${warn(data.removals, thresholds.removals)} · ` +
+      `ban ${data.bans}${warn(data.bans, thresholds.bans)} · ` +
+      `mute ${data.mutes}${warn(data.mutes, thresholds.mutes)}`
+  );
+  const flagged = new Set(
+    flaggedSocialDomains.map((domain) =>
+      domain.trim().toLocaleLowerCase('en-US').replace(/^www\./, '')
+    )
+  );
+  const domains = [...new Set(data.socialDomains.filter(Boolean))];
+  if (domains.length > 0) {
+    const shown = domains.map((domain) => {
+      const isFlagged = [...flagged].some(
+        (entry) => entry && (domain === entry || domain.endsWith(`.${entry}`))
+      );
+      return `${domain}${isFlagged ? ' ⚠️' : ''}`;
+    });
+    parts.push(`social: ${shown.join(', ')}`);
+  }
+  let summary = parts.join(' · ');
+  const notes = data.modNotes
+    .map((note) => note.trim())
+    .filter(Boolean)
+    .slice(0, 2);
+  if (notes.length > 0) {
+    summary += `\nMod note: ${notes.map((note) => truncate(note, 120)).join(' | ')}`;
+  }
+  return summary;
+}
+
 /* ------------------------------------------------------------------ Discord */
 
 export type DiscordFeed =

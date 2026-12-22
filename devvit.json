@@ -71,6 +71,13 @@
         "endpoint": "/internal/menu/rapid-remover"
       },
       {
+        "label": "Preferenze rimozione rapida…",
+        "description": "Preferenze personali per Rimuovi con motivo: lock e modifica prima di inviare (solo moderatori).",
+        "forUserType": "moderator",
+        "location": "subreddit",
+        "endpoint": "/internal/menu/rapid-remover-preferences"
+      },
+      {
         "label": "Bot health check",
         "description": "Moduli attivi/shadow, ultimo trigger, ultimo errore (solo moderatori).",
         "forUserType": "moderator",
@@ -89,7 +96,9 @@
   "forms": {
     "mopForm": "/internal/forms/mop",
     "voiceForm": "/internal/forms/voice",
-    "rapidRemoverForm": "/internal/forms/rapid-remover"
+    "rapidRemoverForm": "/internal/forms/rapid-remover",
+    "rapidRemoverEditForm": "/internal/forms/rapid-remover-edit",
+    "rapidRemoverPreferencesForm": "/internal/forms/rapid-remover-preferences"
   },
   "scheduler": {
     "tasks": {
@@ -376,13 +385,13 @@
           },
           "rapidRemoverStickyComment": {
             "type": "boolean",
-            "label": "Rapid Remover · commento sticky col motivo",
+            "label": "Rapid Remover · lock commento col motivo",
             "defaultValue": true
           },
           "rapidRemoverLockRemoved": {
             "type": "boolean",
             "label": "Rapid Remover · lock post rimosso",
-            "defaultValue": true
+            "defaultValue": false
           },
           "rapidRemoverLockRemovedComments": {
             "type": "boolean",
@@ -397,8 +406,56 @@
           "rapidRemoverRemovalReasonFallback": {
             "type": "string",
             "label": "Rapid Remover · motivo di riserva",
-            "helpText": "Usato se non scegli un motivo.",
+            "helpText": "Riserva legacy: senza motivi non viene pubblicato nessun commento.",
             "defaultValue": "Nessuno"
+          },
+          "rapidRemoverMultiHeader": {
+            "type": "paragraph",
+            "label": "Rapid Remover · testo iniziale più motivi",
+            "helpText": "Segnaposto: {count}, {reasons}, {author}, {subreddit}, {kind}, {link}.",
+            "defaultValue": "Grazie per il tuo contributo su /r/{subreddit}!\n\nIl tuo contenuto è stato rimosso a causa di **{count}** violazione/i delle regole della community:"
+          },
+          "rapidRemoverMultiFooter": {
+            "type": "paragraph",
+            "label": "Rapid Remover · testo finale più motivi",
+            "helpText": "Segnaposto come il testo iniziale.",
+            "defaultValue": "*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)"
+          },
+          "rapidRemoverExistingHeader": {
+            "type": "paragraph",
+            "label": "Rapid Remover · intestazione da rimuovere dai motivi",
+            "helpText": "Se presente a inizio motivo, viene tolta prima di unire più motivi.",
+            "defaultValue": ""
+          },
+          "rapidRemoverExistingFooter": {
+            "type": "paragraph",
+            "label": "Rapid Remover · piè di pagina da rimuovere dai motivi",
+            "helpText": "Se presente a fine motivo, viene tolto prima di unire più motivi.",
+            "defaultValue": "*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come contestare una rimozione?](https://www.reddit.com/r/{subreddit}/wiki/index/modmail#wiki_come_contestare_una_rimozione.3F).)^"
+          },
+          "rapidRemoverRepeatRemovalsThreshold": {
+            "type": "number",
+            "label": "Rapid Remover · soglia rimozioni ripetute",
+            "helpText": "⚠️ nel riepilogo autore se le rimozioni superano la soglia.",
+            "defaultValue": 1
+          },
+          "rapidRemoverRepeatBansThreshold": {
+            "type": "number",
+            "label": "Rapid Remover · soglia ban ripetuti",
+            "helpText": "⚠️ nel riepilogo autore se i ban superano la soglia.",
+            "defaultValue": 1
+          },
+          "rapidRemoverRepeatMutesThreshold": {
+            "type": "number",
+            "label": "Rapid Remover · soglia mute ripetuti",
+            "helpText": "⚠️ nel riepilogo autore se i mute superano la soglia.",
+            "defaultValue": 0
+          },
+          "rapidRemoverFlaggedSocialDomains": {
+            "type": "string",
+            "label": "Rapid Remover · domini social da segnalare",
+            "helpText": "Separati da virgola, es. onlyfans.com.",
+            "defaultValue": ""
           }
         }
       },

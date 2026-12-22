@@ -17,10 +17,13 @@ import type {
 } from '@devvit/web/shared';
 import {
   formMop,
+  formRapidPreferences,
   formRapidRemover,
+  formRapidRemoverEdit,
   formVoice,
   menuHealth,
   menuMop,
+  menuRapidPreferences,
   menuRapidRemover,
   menuShadowLog,
   menuVoice,
@@ -239,6 +242,7 @@ const server = createServer(async (req, res) => {
       case '/internal/menu/mop':
       case '/internal/menu/voice':
       case '/internal/menu/rapid-remover':
+      case '/internal/menu/rapid-remover-preferences':
       case '/internal/menu/health':
       case '/internal/menu/shadow-log': {
         const request = await readJson<MenuItemRequest>(req);
@@ -250,6 +254,8 @@ const server = createServer(async (req, res) => {
             else if (pathname === '/internal/menu/voice') response = await menuVoice(bot, request);
             else if (pathname === '/internal/menu/rapid-remover') {
               response = await menuRapidRemover(bot, request);
+            } else if (pathname === '/internal/menu/rapid-remover-preferences') {
+              response = await menuRapidPreferences(bot);
             } else if (pathname === '/internal/menu/health') response = await menuHealth(bot);
             else response = await menuShadowLog(bot);
           } catch (error) {
@@ -264,7 +270,9 @@ const server = createServer(async (req, res) => {
       }
       case '/internal/forms/mop':
       case '/internal/forms/voice':
-      case '/internal/forms/rapid-remover': {
+      case '/internal/forms/rapid-remover':
+      case '/internal/forms/rapid-remover-edit':
+      case '/internal/forms/rapid-remover-preferences': {
         const values = await readJson<Record<string, unknown>>(req);
         await withContext(async () => {
           const bot = await loadSettings();
@@ -272,7 +280,11 @@ const server = createServer(async (req, res) => {
           try {
             if (pathname === '/internal/forms/mop') response = await formMop(bot, values);
             else if (pathname === '/internal/forms/voice') response = await formVoice(bot, values);
-            else response = await formRapidRemover(bot, values);
+            else if (pathname === '/internal/forms/rapid-remover-edit') {
+              response = await formRapidRemoverEdit(bot, values);
+            } else if (pathname === '/internal/forms/rapid-remover-preferences') {
+              response = await formRapidPreferences(bot, values);
+            } else response = await formRapidRemover(bot, values);
           } catch (error) {
             await recordError(`form:${pathname}`, error);
             response = {
