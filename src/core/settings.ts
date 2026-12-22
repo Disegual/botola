@@ -70,6 +70,7 @@ export interface BotSettings {
   spotlightLockSticky: boolean;
   spotlightHeader: string;
   spotlightFooter: string;
+  spotlightBlockedDomains: string;
   // Contenuti
   lockRemovedMode: Mode;
   lockRemovedReadLogs: boolean;
@@ -164,6 +165,7 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   spotlightLockSticky: true,
   spotlightHeader: '',
   spotlightFooter: '',
+  spotlightBlockedDomains: 'vinted.',
   lockRemovedMode: 'off',
   lockRemovedReadLogs: true,
   lockRemovedPosts: true,
@@ -280,6 +282,7 @@ export function parseSettings(rawInput: unknown): BotSettings {
     spotlightLockSticky: bool(raw, 'spotlightLockSticky'),
     spotlightHeader: str(raw, 'spotlightHeader'),
     spotlightFooter: str(raw, 'spotlightFooter'),
+    spotlightBlockedDomains: str(raw, 'spotlightBlockedDomains'),
     lockRemovedMode: mode(raw, 'lockRemovedMode'),
     lockRemovedReadLogs: bool(raw, 'lockRemovedReadLogs'),
     lockRemovedPosts: bool(raw, 'lockRemovedPosts'),

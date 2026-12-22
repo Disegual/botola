@@ -3,8 +3,11 @@ import type { FormField, MenuItemRequest, T1, T3, UiResponse } from '@devvit/web
 import {
   addSpotlightEntry,
   buildSpotlightText,
+  containsBlockedDomain,
+  isCommentGone,
   redditPermalink,
   removeSpotlightEntry,
+  spotlightRemovalKind,
   truncate,
   type SpotlightEntry,
 } from '../core/logic.js';
@@ -117,16 +120,33 @@ async function currentUsername(): Promise<string> {
   return user?.username ?? '';
 }
 
+interface BlockedEntry {
+  commentId: string;
+  author: string;
+}
+
 /**
  * Rinfresca le voci dai commenti reali: aggiorna testo/autore/link e
- * scarta commenti rimossi, spam o non più recuperabili.
+ * scarta commenti rimossi, spam o non più recuperabili. Le voci il cui
+ * testo attuale contiene un dominio bloccato vengono scartate e
+ * restituite: il chiamante rimuove anche il commento originale, dopo
+ * aver aggiornato/salvato lo sticky e tolto gli indici (così il trigger
+ * di rimozione che ne deriva trova la voce già sparita e non fa loop).
  */
-async function refreshEntries(state: SpotlightState): Promise<void> {
+async function refreshEntries(
+  bot: BotSettings,
+  state: SpotlightState
+): Promise<BlockedEntry[]> {
   const kept: SpotlightEntry[] = [];
+  const blocked: BlockedEntry[] = [];
   for (const entry of state.entries) {
     try {
       const comment = await reddit.getCommentById(entry.commentId as T1);
       if (comment.removed || comment.spam) continue;
+      if (containsBlockedDomain(comment.body, bot.spotlightBlockedDomains)) {
+        blocked.push({ commentId: entry.commentId, author: comment.authorName });
+        continue;
+      }
       kept.push({
         ...entry,
         author: comment.authorName,
@@ -138,6 +158,28 @@ async function refreshEntries(state: SpotlightState): Promise<void> {
     }
   }
   state.entries = kept;
+  return blocked;
+}
+
+/**
+ * Rimuove il commento originale (rimozione normale, non spam) perché
+ * contiene un dominio bloccato. Da chiamare solo dopo che blocco e
+ * indici sono già stati tolti: il trigger removecomment risultante
+ * non trova più la voce e resta un no-op.
+ */
+async function removeBlockedOriginal(blocked: BlockedEntry): Promise<void> {
+  try {
+    const comment = await reddit.getCommentById(blocked.commentId as T1);
+    if (comment.removed || comment.spam) return;
+    await comment.remove(false);
+    console.log(
+      `[botolabot][live][spotlight] spotlight-blocked-domain-remove ` +
+        `${blocked.commentId} — rimosso commento di u/${blocked.author} ` +
+        `con dominio bloccato dai commenti in evidenza`
+    );
+  } catch (error) {
+    await recordError('spotlight-blocked-domain-remove', error);
+  }
 }
 
 /**
@@ -149,20 +191,54 @@ async function applyState(
   postId: T3,
   state: SpotlightState
 ): Promise<void> {
-  await refreshEntries(state);
+  const blocked = await refreshEntries(bot, state);
+  if (blocked.length > 0) {
+    await clearIndexes(blocked.map((entry) => entry.commentId));
+  }
   if (state.entries.length === 0) {
     if (state.stickyCommentId) {
       const stickyId = state.stickyCommentId;
-      state.stickyCommentId = undefined;
-      await clearIndexes([stickyId]);
+      // Cancella lo sticky PRIMA di azzerare stato/indici e verifica
+      // che sia sparito: se la cancellazione fallisce o lo sticky è
+      // ancora presente, conserva uno stato di ripulitura
+      // ({stickyCommentId, entries: []}) così la prossima operazione
+      // (menu rimozione, sync) riprova invece di lasciare un orfano.
+      let gone = false;
       try {
         const sticky = await reddit.getCommentById(stickyId as T1);
-        await sticky.delete();
-      } catch {
-        // Già cancellato o non recuperabile: niente da fare.
+        if (isCommentGone(sticky)) {
+          gone = true;
+        } else {
+          await sticky.delete();
+          try {
+            const after = await reddit.getCommentById(stickyId as T1);
+            gone = isCommentGone(after);
+          } catch {
+            gone = true; // Non più recuperabile dopo il delete: sparito.
+          }
+        }
+      } catch (error) {
+        await recordError('spotlight-sticky-delete', error);
+      }
+      if (gone) {
+        state.stickyCommentId = undefined;
+        await clearIndexes([stickyId]);
+      } else {
+        await recordError(
+          'spotlight-sticky-delete',
+          new Error(
+            `Sticky ${stickyId} ancora presente dopo la cancellazione: ` +
+              'stato di ripulitura conservato per riprovare'
+          )
+        );
+        await saveState(postId, state);
+        await setIndexes(postId, state);
+        for (const entry of blocked) await removeBlockedOriginal(entry);
+        return;
       }
     }
     await saveState(postId, state);
+    for (const entry of blocked) await removeBlockedOriginal(entry);
     return;
   }
 
@@ -195,7 +271,31 @@ async function applyState(
   if (!bot.spotlightLockSticky && sticky.locked) await sticky.unlock();
   await saveState(postId, state);
   await setIndexes(postId, state);
+  for (const entry of blocked) await removeBlockedOriginal(entry);
 }
+
+/**
+ * Post di un commento: prima indice Redis, altrimenti fetch del
+ * commento. Serve quando l'indice è già stato tolto ma lo stato (o uno
+ * sticky orfano da ripulire) esiste ancora.
+ */
+async function resolvePostId(commentId: string): Promise<string | undefined> {
+  const indexed = await redis
+    .get(commentIndexKey(commentId))
+    .catch(() => null);
+  if (indexed) return indexed;
+  try {
+    const comment = await reddit.getCommentById(commentId as T1);
+    return comment.postId;
+  } catch {
+    return undefined;
+  }
+}
+
+const BLOCKED_TOAST =
+  'Commento non messo in evidenza: contiene un dominio bloccato ' +
+  '(impostazione "Commenti in evidenza · domini bloccati"). ' +
+  'Il commento originale non è stato toccato.';
 
 /* ------------------------------------------------------------------- menu */
 
@@ -216,6 +316,20 @@ export async function menuSpotlightAdd(
   }
   if (comment.removed || comment.spam) {
     return toast('Commento rimosso o spam: non può andare in evidenza.');
+  }
+  if (containsBlockedDomain(comment.body, bot.spotlightBlockedDomains)) {
+    if (moduleMode(bot, 'spotlight') === 'shadow') {
+      await recordShadow(bot, {
+        module: 'spotlight',
+        action: 'spotlight-add-blocked',
+        targetId: comment.id,
+        detail:
+          `Rifiuterei l'aggiunta in evidenza del commento di ` +
+          `u/${comment.authorName} (${comment.id}): contiene un dominio bloccato`,
+      });
+      return toast(`[Shadow] ${BLOCKED_TOAST}`);
+    }
+    return toast(BLOCKED_TOAST);
   }
   const state = await loadState(comment.postId);
   if (state.stickyCommentId === comment.id) {
@@ -266,11 +380,16 @@ export async function menuSpotlightRemove(
   if (!request.targetId.startsWith('t1_')) {
     return toast('Si possono togliere dall’evidenza solo commenti.');
   }
-  const postId = await redis.get(commentIndexKey(request.targetId)).catch(() => null);
+  const postId = await resolvePostId(request.targetId);
   if (!postId) return toast('Commento non in evidenza in questo post.');
   const state = await loadState(postId);
   const entry = state.entries.find((item) => item.commentId === request.targetId);
-  if (!entry) return toast('Commento non in evidenza in questo post.');
+  const kind = spotlightRemovalKind(
+    state.entries,
+    state.stickyCommentId,
+    request.targetId
+  );
+  if (kind === 'none') return toast('Commento non in evidenza in questo post.');
   await saveFormState('spotlightRemoveForm', { targetId: request.targetId });
   return {
     showForm: {
@@ -278,9 +397,13 @@ export async function menuSpotlightRemove(
       form: {
         title: 'Rimuovi dall’evidenza',
         description:
-          `Il commento di u/${entry.author} verrà tolto dai commenti in ` +
-          'evidenza. Se era l’ultimo, il commento in evidenza del bot ' +
-          'viene cancellato.',
+          kind === 'orphan-sticky'
+            ? 'Nessun commento è più in evidenza in questo post, ma il ' +
+              'commento in evidenza del bot è ancora presente: verrà ' +
+              'cancellato per ripulire.'
+            : `Il commento di u/${entry?.author} verrà tolto dai commenti in ` +
+              'evidenza. Se era l’ultimo, il commento in evidenza del bot ' +
+              'viene cancellato.',
         acceptLabel: 'Rimuovi dall’evidenza',
         cancelLabel: 'Annulla',
         fields: [
@@ -317,6 +440,20 @@ export async function formSpotlightAdd(
   }
   if (comment.removed || comment.spam) {
     return toast('Commento rimosso o spam: non può andare in evidenza.');
+  }
+  if (containsBlockedDomain(comment.body, bot.spotlightBlockedDomains)) {
+    if (mode === 'shadow') {
+      await recordShadow(bot, {
+        module: 'spotlight',
+        action: 'spotlight-add-blocked',
+        targetId: comment.id,
+        detail:
+          `Rifiuterei l'aggiunta in evidenza del commento di ` +
+          `u/${comment.authorName} (${comment.id}): contiene un dominio bloccato`,
+      });
+      return toast(`[Shadow] ${BLOCKED_TOAST}`);
+    }
+    return toast(BLOCKED_TOAST);
   }
   const postId = comment.postId;
   const state = await loadState(postId);
@@ -380,14 +517,18 @@ export async function formSpotlightRemove(
   }
   const targetId = stringValue(values, 'targetId');
   if (!targetId.startsWith('t1_')) return toast('Commento mancante.');
-  const postId = await redis.get(commentIndexKey(targetId)).catch(() => null);
+  const postId = await resolvePostId(targetId);
   if (!postId) return toast('Commento non in evidenza in questo post.');
   const state = await loadState(postId);
+  const kind = spotlightRemovalKind(state.entries, state.stickyCommentId, targetId);
+  if (kind === 'none') return toast('Commento non in evidenza in questo post.');
   const result = removeSpotlightEntry(state.entries, targetId);
-  if (!result.removed) return toast('Commento non in evidenza in questo post.');
   const detail =
-    `Toglierei il commento ${targetId} dai commenti in evidenza di ` +
-    `${postId} (${result.entries.length} restanti)`;
+    kind === 'orphan-sticky'
+      ? `Ripulirei il commento in evidenza orfano di ${postId} ` +
+        `(nessun blocco rimasto, sticky ${state.stickyCommentId})`
+      : `Toglierei il commento ${targetId} dai commenti in evidenza di ` +
+        `${postId} (${result.entries.length} restanti)`;
   if (mode === 'shadow') {
     await recordShadow(bot, {
       module: 'spotlight',
@@ -398,8 +539,17 @@ export async function formSpotlightRemove(
     return toast(`[Shadow] ${detail}`);
   }
   state.entries = result.entries;
-  await clearIndexes([targetId]);
+  // Prima applica (edit/delete sticky + salvataggio stato), poi togli
+  // l'indice del commento rimosso: se l'applicazione fallisce, indice
+  // e stato restano coerenti e si può riprovare.
   await applyState(bot, postId as T3, state);
+  if (targetId !== state.stickyCommentId) await clearIndexes([targetId]);
+  if (state.entries.length === 0 && state.stickyCommentId) {
+    return toast(
+      'Blocco tolto, ma il commento in evidenza del bot non è stato ' +
+        'cancellato: riprova "Rimuovi dall’evidenza" per ripulirlo.'
+    );
+  }
   return toast(
     state.entries.length === 0
       ? 'Commento tolto dall’evidenza: commento in evidenza cancellato.'
@@ -430,13 +580,50 @@ export async function syncSpotlightCommentUpdate(
   if (!postId) return;
   const state = await loadState(postId);
   const entry = state.entries.find((item) => item.commentId === input.commentId);
-  if (!entry) return;
+  if (!entry) {
+    // Sticky orfano da una cancellazione fallita: ripulisci ora.
+    if (state.entries.length === 0 && state.stickyCommentId) {
+      if (mode === 'shadow') {
+        await recordShadow(bot, {
+          module: 'spotlight',
+          action: 'spotlight-orphan-cleanup',
+          targetId: state.stickyCommentId,
+          detail: `Ripulirei il commento in evidenza orfano di ${postId}`,
+        });
+        return;
+      }
+      await applyState(bot, postId as T3, state);
+    }
+    return;
+  }
+  const blocked = containsBlockedDomain(
+    input.body,
+    bot.spotlightBlockedDomains
+  );
   if (mode === 'shadow') {
     await recordShadow(bot, {
       module: 'spotlight',
-      action: 'spotlight-sync-update',
+      action: blocked ? 'spotlight-blocked-domain-remove' : 'spotlight-sync-update',
       targetId: input.commentId,
-      detail: `Aggiornerei il blocco di u/${entry.author} nei commenti in evidenza di ${postId}`,
+      detail: blocked
+        ? `Il commento in evidenza di u/${entry.author} (${input.commentId}) ` +
+          `è stato modificato e contiene un dominio bloccato: toglierei il ` +
+          `blocco dai commenti in evidenza di ${postId} e rimuoverei il ` +
+          `commento originale`
+        : `Aggiornerei il blocco di u/${entry.author} nei commenti in evidenza di ${postId}`,
+    });
+    return;
+  }
+  if (blocked) {
+    // Togli blocco e indice prima di rimuovere l'originale: il trigger
+    // removecomment risultante non trova più la voce (niente loop).
+    const result = removeSpotlightEntry(state.entries, input.commentId);
+    state.entries = result.entries;
+    await clearIndexes([input.commentId]);
+    await applyState(bot, postId as T3, state);
+    await removeBlockedOriginal({
+      commentId: input.commentId,
+      author: input.author || entry.author,
     });
     return;
   }
@@ -480,7 +667,26 @@ export async function syncSpotlightCommentRemoved(
     return;
   }
   const result = removeSpotlightEntry(state.entries, commentId);
-  if (!result.removed) return;
+  if (!result.removed) {
+    // Sticky orfano da una cancellazione fallita: ripulisci ora.
+    if (state.entries.length === 0 && state.stickyCommentId) {
+      if (mode === 'shadow') {
+        await recordShadow(bot, {
+          module: 'spotlight',
+          action: 'spotlight-orphan-cleanup',
+          targetId: state.stickyCommentId,
+          detail: `Ripulirei il commento in evidenza orfano di ${postId}`,
+        });
+        return;
+      }
+      try {
+        await applyState(bot, postId as T3, state);
+      } catch (error) {
+        await recordError('spotlight-orphan-cleanup', error);
+      }
+    }
+    return;
+  }
   if (mode === 'shadow') {
     await recordShadow(bot, {
       module: 'spotlight',

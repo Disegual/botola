@@ -779,6 +779,84 @@ export interface SpotlightEntry {
 
 export type SpotlightAddStatus = 'added' | 'duplicate' | 'max';
 
+/**
+ * Domini bloccati nei commenti in evidenza.
+ *
+ * Regola di match (case-insensitive, su host estratti da URL nudi,
+ * markdown link, con o senza schema/www):
+ * - frammento con dominio completo ("vinted.it", "onlyfans.com"):
+ *   colpisce quell'host e i suoi sottodomini (www.vinted.it,
+ *   sub.vinted.it), non host che lo contengono come sottostringa
+ *   (notvinted.it, vinted.it.evil.com);
+ * - frammento "nome." o "nome" senza TLD ("vinted."): colpisce il
+ *   dominio registrabile con quel nome e qualsiasi TLD (vinted.it,
+ *   vinted.com, vinted.co.uk) e i suoi sottodomini, ma NON
+ *   notvinted.it, vinted-fake.com o vinted.evil.com (lì "vinted" è
+ *   solo un sottodominio di evil.com);
+ * - la parola nuda senza dominio ("vinted" nel testo) non colpisce.
+ */
+const MULTI_PART_SUFFIXES = new Set([
+  'ac.uk', 'co.uk', 'gov.uk', 'org.uk',
+  'com.au', 'net.au', 'org.au',
+  'co.nz', 'com.br', 'co.jp', 'com.mx', 'co.in', 'com.tr', 'co.za',
+  'com.ar', 'com.co', 'com.pe', 'com.ve', 'co.kr', 'com.tw', 'com.hk',
+  'com.sg', 'com.my', 'co.id', 'com.ph', 'com.vn', 'co.th',
+]);
+
+function extractHosts(text: string): string[] {
+  const hosts: string[] = [];
+  const pattern =
+    /(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s<>()[\]{}"']*)?/gi;
+  for (const match of text.matchAll(pattern)) {
+    const host = match[0]
+      .toLocaleLowerCase('en-US')
+      .split('/')[0]!
+      .split(':')[0]!
+      .replace(/\.$/, '');
+    if (host.includes('.')) hosts.push(host);
+  }
+  return hosts;
+}
+
+function hostMatchesFragment(host: string, fragment: string): boolean {
+  const frag = fragment
+    .trim()
+    .toLocaleLowerCase('en-US')
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]!
+    .replace(/^www\./, '');
+  if (!frag) return false;
+  const labels = host.split('.');
+  if (!frag.includes('.') || frag.endsWith('.')) {
+    // "vinted." / "vinted": nome registrabile, qualsiasi TLD.
+    const base = frag.replace(/\.$/, '');
+    if (!base || base.includes('.')) return false;
+    // Indice dell'etichetta registrabile: penultima, o terzultima con
+    // suffisso multi-parte (co.uk ecc.).
+    const suffix2 = labels.slice(-2).join('.');
+    const registrableIndex = MULTI_PART_SUFFIXES.has(suffix2)
+      ? labels.length - 3
+      : labels.length - 2;
+    return registrableIndex >= 0 && labels[registrableIndex] === base;
+  }
+  return host === frag || host.endsWith(`.${frag}`);
+}
+
+export function containsBlockedDomain(
+  text: string,
+  list: string | readonly string[]
+): boolean {
+  const fragments = (typeof list === 'string' ? list.split(',') : [...list])
+    .map((fragment) => fragment.trim())
+    .filter(Boolean);
+  if (fragments.length === 0 || !text) return false;
+  const hosts = extractHosts(text);
+  return hosts.some((host) =>
+    fragments.some((fragment) => hostMatchesFragment(host, fragment))
+  );
+}
+
+
 /** Aggiunge un commento in evidenza: niente duplicati, limite per post. */
 export function addSpotlightEntry(
   entries: readonly SpotlightEntry[],
@@ -792,6 +870,39 @@ export function addSpotlightEntry(
     return { entries: [...entries], status: 'max' };
   }
   return { entries: [...entries, entry], status: 'added' };
+}
+
+export type SpotlightRemovalKind = 'entry' | 'orphan-sticky' | 'none';
+
+/**
+ * Cosa deve fare "Rimuovi dall'evidenza" per un commento:
+ * - 'entry': è in lista, togli il blocco;
+ * - 'orphan-sticky': non è in lista ma resta uno sticky del bot con
+ *   lista vuota (cancellazione sticky fallita/in ritardo): ripulisci
+ *   lo sticky invece di rispondere "non in evidenza";
+ * - 'none': niente da fare.
+ */
+export function spotlightRemovalKind(
+  entries: readonly SpotlightEntry[],
+  stickyCommentId: string | undefined,
+  targetId: string
+): SpotlightRemovalKind {
+  if (entries.some((entry) => entry.commentId === targetId)) return 'entry';
+  if (stickyCommentId && entries.length === 0) return 'orphan-sticky';
+  return 'none';
+}
+
+/** Il commento non esiste più lato utente: rimosso, spam o cancellato. */
+export function isCommentGone(comment: {
+  removed?: boolean | undefined;
+  spam?: boolean | undefined;
+  authorName?: string | undefined;
+  body?: string | undefined;
+}): boolean {
+  if (comment.removed || comment.spam) return true;
+  if (comment.authorName === '[deleted]') return true;
+  const body = comment.body?.trim();
+  return body === '[deleted]' || body === '[removed]';
 }
 
 export function removeSpotlightEntry(

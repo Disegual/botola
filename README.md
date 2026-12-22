@@ -40,7 +40,7 @@ Moderator-only menu actions use confirmation forms:
 
 ### Highlighted comments
 
-Moderator-only comment menu actions (**Metti in evidenza…** / **Rimuovi dall'evidenza…**) collect multiple comments from multiple people in the same post into one distinguished sticky comment maintained by the bot. Each block reads "I moderatori hanno pinnato un [commento](permalink) di [u/author](/user/author/):" followed by the quoted text (author part omitted when `spotlightShowAuthor` is off), with an optional moderator note above the block, in the order comments were added; blocks are separated by a blank line, with no title or separators by default. Duplicates are rejected and a configurable per-post maximum applies. Removing the last highlighted comment deletes the sticky. If a highlighted comment is edited, its block is updated; if it is deleted, removed, or marked as spam, its block is removed. Header and footer texts support `{count}` and `{subreddit}` placeholders, and the sticky can be locked. No post flair is applied.
+Moderator-only comment menu actions (**Metti in evidenza…** / **Rimuovi dall'evidenza…**) collect multiple comments from multiple people in the same post into one distinguished sticky comment maintained by the bot. Each block reads "I moderatori hanno pinnato un [commento](permalink) di [u/author](/user/author/):" followed by the quoted text (author part omitted when `spotlightShowAuthor` is off), with an optional moderator note above the block, in the order comments were added; blocks are separated by a blank line, with no title or separators by default. Duplicates are rejected and a configurable per-post maximum applies. Removing the last highlighted comment deletes the sticky. If a highlighted comment is edited, its block is updated; if it is deleted, removed, or marked as spam, its block is removed. Header and footer texts support `{count}` and `{subreddit}` placeholders, and the sticky can be locked. No post flair is applied. A blocked-domains guard (`spotlightBlockedDomains`, default `vinted.` = the registrable Vinted domain on any TLD, subdomains included; lookalikes such as `notvinted.it` or `vinted.evil.com` do not match) protects the sticky: a comment containing a blocked domain cannot be highlighted (the original is left untouched, the moderator decides), and if a highlighted comment is edited to add a blocked domain, its block is removed from the sticky (deleting the sticky if it was the last block) and the original comment is removed (normal removal, not spam). The same applies when entries are refreshed before applying the sticky. In shadow mode the guard only records what it would do.
 
 ### Health check and shadow log
 
@@ -73,7 +73,7 @@ Menu actions are moderator-only and moderator permission is checked again on the
 
 ## Settings
 
-Settings are organized into seven groups with 75 fields. Setting keys are listed so moderators and maintainers can match this document to the app configuration exactly. All module modes default to `off`, and all webhook fields default to empty.
+Settings are organized into seven groups with 76 fields. Setting keys are listed so moderators and maintainers can match this document to the app configuration exactly. All module modes default to `off`, and all webhook fields default to empty.
 
 > Discord webhook URLs entered in subreddit settings are visible to anyone who can access the app settings page. Limit access to trusted moderators. Webhooks must use the `https://discord.com/api/webhooks/…` form.
 
@@ -154,6 +154,7 @@ Settings are organized into seven groups with 75 fields. Setting keys are listed
 | `spotlightLockSticky` | Lock the highlighted-comments sticky. | `true` |
 | `spotlightHeader` | Optional opening text of the sticky; supports `{count}` and `{subreddit}`. | _(empty)_ |
 | `spotlightFooter` | Closing text of the sticky; supports `{count}` and `{subreddit}`. | _(empty)_ |
+| `spotlightBlockedDomains` | Comma-separated blocked domains for highlighted comments; `vinted.` matches the registrable Vinted domain on any TLD. Empty disables the guard. | `vinted.` |
 
 ### Content
 
@@ -209,6 +210,10 @@ npm test        # typecheck + lint + unit tests + config check + build
 Built with Devvit Web (`@devvit/web` 0.15.8), Vite, and ESLint. Unit tests cover the pure logic in `src/core/`. The config check verifies that settings, defaults, and endpoints declared in `devvit.json` match the code and that every module defaults to off.
 
 ## Changelog
+
+### v0.0.9 — 2026-12-22
+
+- Blocked-domains guard for highlighted comments: new `spotlightBlockedDomains` setting (default `vinted.`, settings 75 → 76 fields). Highlighting a comment that contains a blocked domain is refused with a toast and the original comment is left untouched; if a highlighted comment is edited to add a blocked domain, its block is removed from the sticky (sticky deleted if empty) and the original comment is removed (not spam), including on entry refresh. Shadow mode only records. Matching is on the registrable domain, so `vinted.co.uk` and subdomains match while `notvinted.it`, `vinted-fake.com`, and `vinted.evil.com` do not. Sticky removal is also hardened: the sticky is deleted and verified gone before state/indexes are cleared; if deletion fails or lags, a cleanup state is kept and the next removal/sync operation retries deleting the orphan sticky instead of reporting "not highlighted".
 
 ### v0.0.8 — 2026-12-22
 

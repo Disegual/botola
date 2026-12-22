@@ -529,6 +529,12 @@
             "label": "Commenti in evidenza · testo finale",
             "helpText": "Segnaposto: {count}, {subreddit}. Vuoto = nessun testo finale.",
             "defaultValue": ""
+          },
+          "spotlightBlockedDomains": {
+            "type": "string",
+            "label": "Commenti in evidenza · domini bloccati",
+            "helpText": "Separati da virgola, es. vinted. = qualsiasi dominio Vinted. Se un commento in evidenza viene modificato e contiene uno di questi domini, blocco e commento vengono rimossi. Vuoto = nessun blocco.",
+            "defaultValue": "vinted."
           }
         }
       },

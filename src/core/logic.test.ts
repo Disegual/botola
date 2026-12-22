@@ -9,6 +9,8 @@ import {
   addSpotlightEntry,
   buildRapidRemovalMessage,
   buildSpotlightText,
+  containsBlockedDomain,
+  isCommentGone,
   buildRemovalText,
   expandRemovalTemplate,
   formatAuthorSummary,
@@ -27,6 +29,7 @@ import {
   protectDecision,
   resolveRapidRemoverDefaults,
   removeSpotlightEntry,
+  spotlightRemovalKind,
   resolveRemovalReason,
   stripExistingHeaderFooter,
   sortDecision,
@@ -59,6 +62,7 @@ test('settings: default tutti OFF, flatten gruppi, coercizioni', () => {
   assert.equal(bot.spotlightMaxComments, 10);
   assert.equal(bot.spotlightShowAuthor, true);
   assert.equal(bot.spotlightLockSticky, true);
+  assert.equal(bot.spotlightBlockedDomains, 'vinted.');
   assert.equal(bot.lockRemovedPosts, true);
   assert.equal(bot.mopDefaultLock, true);
   // Allineamento settings reali 2026-12-16: Q&A di default, Rimozione con doppio motivo
@@ -665,6 +669,83 @@ test('commenti in evidenza: più autori, duplicati, limite, rimozione', () => {
   assert.equal(removeSpotlightEntry(removed.entries, 't1_zzz').removed, false);
   // Ultimo blocco rimosso = lista vuota (lo sticky viene cancellato).
   assert.equal(removeSpotlightEntry(removed.entries, 't1_b').entries.length, 0);
+});
+
+test('commenti in evidenza: domini bloccati', () => {
+  const list = 'vinted.';
+  // Colpisce il dominio registrabile Vinted con qualsiasi TLD.
+  assert.equal(containsBlockedDomain('vedi vinted.it/items/1', list), true);
+  assert.equal(containsBlockedDomain('https://www.vinted.com/items/1', list), true);
+  assert.equal(containsBlockedDomain('HTTPS://WWW.VINTED.COM/Items/1', list), true);
+  assert.equal(containsBlockedDomain('vinted.co.uk/items/1', list), true);
+  assert.equal(containsBlockedDomain('sub.vinted.it/x', list), true);
+  assert.equal(
+    containsBlockedDomain('[articolo](https://vinted.fr/items/1)', list),
+    true
+  );
+  assert.equal(containsBlockedDomain('vai su Vinted.IT. Grazie', list), true);
+  // Non colpisce parola nuda né domini simili.
+  assert.equal(containsBlockedDomain('lo vendo su vinted, scrivimi', list), false);
+  assert.equal(containsBlockedDomain('notvinted.it/items/1', list), false);
+  assert.equal(containsBlockedDomain('vinted-fake.com/items/1', list), false);
+  assert.equal(containsBlockedDomain('vinted.evil.com/items/1', list), false);
+  assert.equal(containsBlockedDomain('vinted.it.evil.com/items/1', list), false);
+  assert.equal(containsBlockedDomain('nessun link qui', list), false);
+  // Lista vuota = nessun blocco.
+  assert.equal(containsBlockedDomain('vinted.it/items/1', ''), false);
+  assert.equal(containsBlockedDomain('vinted.it/items/1', ' , '), false);
+  // Domini multipli e dominio completo con sottodomini.
+  assert.equal(
+    containsBlockedDomain('link onlyfans.com/x', 'vinted., onlyfans.com'),
+    true
+  );
+  assert.equal(
+    containsBlockedDomain('link www.onlyfans.com/x', 'onlyfans.com'),
+    true
+  );
+  assert.equal(
+    containsBlockedDomain('link notonlyfans.com/x', 'onlyfans.com'),
+    false
+  );
+  assert.equal(
+    containsBlockedDomain('link example.org/x', ['vinted.', 'example.org']),
+    true
+  );
+});
+
+test('commenti in evidenza: rimozione e sticky orfano', () => {
+  const entry = {
+    commentId: 't1_a',
+    author: 'mario',
+    body: 'Testo',
+    permalink: 'https://www.reddit.com/r/x/comments/p/y/t1_a/',
+    addedBy: 'mod1',
+    addedAt: '2026-12-22T14:00:00.000Z',
+  };
+  // In lista: rimozione normale del blocco.
+  assert.equal(spotlightRemovalKind([entry], 't1_sticky', 't1_a'), 'entry');
+  // Non in lista, altri blocchi presenti: niente da fare per lui.
+  assert.equal(spotlightRemovalKind([entry], 't1_sticky', 't1_b'), 'none');
+  // Lista vuota ma sticky rimasto (delete fallito/in ritardo):
+  // la rimozione deve ripulire lo sticky, anche dal commento ex-blocco
+  // o dallo sticky stesso.
+  assert.equal(spotlightRemovalKind([], 't1_sticky', 't1_a'), 'orphan-sticky');
+  assert.equal(
+    spotlightRemovalKind([], 't1_sticky', 't1_sticky'),
+    'orphan-sticky'
+  );
+  // Lista vuota e nessuno sticky: davvero niente in evidenza.
+  assert.equal(spotlightRemovalKind([], undefined, 't1_a'), 'none');
+
+  assert.equal(isCommentGone({ removed: true }), true);
+  assert.equal(isCommentGone({ spam: true }), true);
+  assert.equal(isCommentGone({ authorName: '[deleted]', body: 'x' }), true);
+  assert.equal(isCommentGone({ authorName: 'bot', body: '[deleted]' }), true);
+  assert.equal(isCommentGone({ authorName: 'bot', body: '[removed]' }), true);
+  assert.equal(
+    isCommentGone({ authorName: 'bot', body: 'I moderatori hanno pinnato…' }),
+    false
+  );
 });
 
 test('form: fallback valori tecnici disabled da stato salvato', () => {
