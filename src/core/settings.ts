@@ -42,12 +42,18 @@ export interface BotSettings {
   adminTattlerProtectWindowDays: number;
   // Azioni mod manuali
   manualActionsMode: Mode;
-  mopDefaultRemove: boolean;
-  mopDefaultLock: boolean;
   mopMaxComments: number;
+  purgeMaxItems: number;
   voiceDefaultPin: boolean;
   voiceDefaultLock: boolean;
   voiceDefaultDistinguish: boolean;
+  savedResponseDefaultEdit: boolean;
+  savedResponseDefaultPin: boolean;
+  savedResponseDefaultLock: boolean;
+  savedResponseTitleKeywords: string;
+  savedResponseTemplates: string;
+  savedResponseMessageSubject: string;
+  savedResponseDefaultLockOriginal: boolean;
   rapidRemoverHeader: string;
   rapidRemoverFooter: string;
   rapidRemoverStickyComment: boolean;
@@ -69,8 +75,6 @@ export interface BotSettings {
   spotlightMaxComments: number;
   spotlightShowAuthor: boolean;
   spotlightLockSticky: boolean;
-  spotlightHeader: string;
-  spotlightFooter: string;
   spotlightBlockedDomains: string;
   // Contenuti
   lockRemovedMode: Mode;
@@ -139,12 +143,18 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   adminTattlerProtectModRemovals: true,
   adminTattlerProtectWindowDays: 30,
   manualActionsMode: 'off',
-  mopDefaultRemove: true,
-  mopDefaultLock: true,
   mopMaxComments: 200,
+  purgeMaxItems: 200,
   voiceDefaultPin: true,
   voiceDefaultLock: true,
   voiceDefaultDistinguish: true,
+  savedResponseDefaultEdit: true,
+  savedResponseDefaultPin: true,
+  savedResponseDefaultLock: true,
+  savedResponseTitleKeywords: '',
+  savedResponseTemplates: "PROVA 1 - Ritardi spedizioni\nCiao u/{author}, in questo periodo ci sono ritardi nelle spedizioni: dai un`occhiata al post fissato in r/{subreddit} prima di aprire un nuovo post.\n---\nPROVA 2 - Pacco smarrito\nCiao u/{author}, se il pacco risulta smarrito apri una segnalazione dall`app Vinted e insisti con l`assistenza: conserva schermate e numero di tracciamento.\n---\nPROVA 3 - Template di test\nQuesto è un template di prova di BoToLa per r/{subreddit}. Contenuto: {kind} ([apri]({link}))\n---\nDAC7 - riferimenti wiki\nCiao u/{author}, ecco il link con i riferimenti alla wiki riguardo la DAC7: {wiki:dac7}. Dagli un'occhiata, trovi spiegato quando scatta la comunicazione dei dati e cosa devi fare.",
+  savedResponseMessageSubject: 'Messaggio dai moderatori di r/{subreddit}',
+  savedResponseDefaultLockOriginal: false,
   rapidRemoverHeader: DEFAULT_REMOVAL_HEADER,
   rapidRemoverFooter: DEFAULT_REMOVAL_FOOTER,
   rapidRemoverStickyComment: true,
@@ -165,8 +175,6 @@ export const SETTING_DEFAULTS: Record<string, unknown> = {
   spotlightMaxComments: 10,
   spotlightShowAuthor: true,
   spotlightLockSticky: true,
-  spotlightHeader: '',
-  spotlightFooter: '',
   spotlightBlockedDomains: 'vinted.',
   lockRemovedMode: 'off',
   lockRemovedReadLogs: true,
@@ -257,12 +265,18 @@ export function parseSettings(rawInput: unknown): BotSettings {
     adminTattlerProtectModRemovals: bool(raw, 'adminTattlerProtectModRemovals'),
     adminTattlerProtectWindowDays: Math.max(0, num(raw, 'adminTattlerProtectWindowDays')),
     manualActionsMode: mode(raw, 'manualActionsMode'),
-    mopDefaultRemove: bool(raw, 'mopDefaultRemove'),
-    mopDefaultLock: bool(raw, 'mopDefaultLock'),
     mopMaxComments: Math.min(1000, Math.max(1, num(raw, 'mopMaxComments'))),
+    purgeMaxItems: Math.min(1000, Math.max(1, num(raw, 'purgeMaxItems'))),
     voiceDefaultPin: bool(raw, 'voiceDefaultPin'),
     voiceDefaultLock: bool(raw, 'voiceDefaultLock'),
     voiceDefaultDistinguish: bool(raw, 'voiceDefaultDistinguish'),
+    savedResponseDefaultEdit: bool(raw, 'savedResponseDefaultEdit'),
+    savedResponseDefaultPin: bool(raw, 'savedResponseDefaultPin'),
+    savedResponseDefaultLock: bool(raw, 'savedResponseDefaultLock'),
+    savedResponseTitleKeywords: str(raw, 'savedResponseTitleKeywords'),
+    savedResponseTemplates: str(raw, 'savedResponseTemplates'),
+    savedResponseMessageSubject: str(raw, 'savedResponseMessageSubject'),
+    savedResponseDefaultLockOriginal: bool(raw, 'savedResponseDefaultLockOriginal'),
     rapidRemoverHeader: str(raw, 'rapidRemoverHeader'),
     rapidRemoverFooter: str(raw, 'rapidRemoverFooter'),
     rapidRemoverStickyComment: bool(raw, 'rapidRemoverStickyComment'),
@@ -283,8 +297,6 @@ export function parseSettings(rawInput: unknown): BotSettings {
     spotlightMaxComments: Math.min(50, Math.max(1, num(raw, 'spotlightMaxComments'))),
     spotlightShowAuthor: bool(raw, 'spotlightShowAuthor'),
     spotlightLockSticky: bool(raw, 'spotlightLockSticky'),
-    spotlightHeader: str(raw, 'spotlightHeader'),
-    spotlightFooter: str(raw, 'spotlightFooter'),
     spotlightBlockedDomains: str(raw, 'spotlightBlockedDomains'),
     lockRemovedMode: mode(raw, 'lockRemovedMode'),
     lockRemovedReadLogs: bool(raw, 'lockRemovedReadLogs'),

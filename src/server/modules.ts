@@ -655,7 +655,8 @@ export async function onModAction(
               description: bodyPreview(bot, cached?.body),
               url: permalink || undefined,
               fields: [
-                { name: 'Admin', value: `u/${actor}`, inline: true },
+                { name: 'Admin Reddit', value: `u/${actor}`, inline: true },
+                { name: 'Azione', value: action, inline: true },
                 { name: 'Autore contenuto', value: targetAuthor ? `u/${targetAuthor}` : '—', inline: true },
               ],
             });
@@ -697,7 +698,7 @@ export async function onModAction(
           'adminTattler',
           'protect-mod-removal',
           targetId,
-          `Ri-rimozione: approvato da Admin u/${actor} dopo rimozione mod di u/${removal?.by}`,
+          `Rimozione nuovamente: approvato da Admin u/${actor} dopo rimozione mod di u/${removal?.by}`,
           async () => {
             if (targetId.startsWith('t3_')) {
               await (await reddit.getPostById(targetId as T3)).remove();
@@ -706,8 +707,8 @@ export async function onModAction(
             }
             if (bot.adminTattlerModmail) {
               await notifyModmail(
-                'Protect Mod Removals: contenuto ri-rimosso',
-                `Un Admin (u/${actor}) aveva riapprovato ${permalink || targetId}, rimosso in precedenza da u/${removal?.by}. Il bot lo ha ri-rimosso.`
+                'Protezione rimozioni mod: contenuto rimosso nuovamente',
+                `Un Admin Reddit (u/${actor}) aveva riapprovato ${permalink || targetId}, rimosso in precedenza dal moderatore u/${removal?.by}. Il bot lo ha rimosso nuovamente per proteggere la rimozione dei moderatori.`
               );
             }
           },

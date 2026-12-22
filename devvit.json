@@ -42,13 +42,23 @@
     "items": [
       {
         "label": "Mop commenti…",
-        "description": "Rimuovi/locka in massa i commenti di questo post o sotto questo commento (solo moderatori).",
+        "description": "Blocca in massa i commenti di questo post o sotto questo commento (solo moderatori).",
         "forUserType": "moderator",
         "location": [
           "post",
           "comment"
         ],
         "endpoint": "/internal/menu/mop"
+      },
+      {
+        "label": "Purge utente…",
+        "description": "Rimuove post/commenti dell'autore in questa community, con ban opzionale (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "post",
+          "comment"
+        ],
+        "endpoint": "/internal/menu/purge"
       },
       {
         "label": "Voce dei mod / risposta ufficiale…",
@@ -59,6 +69,52 @@
           "comment"
         ],
         "endpoint": "/internal/menu/voice"
+      },
+      {
+        "label": "Commenta risposta salvata…",
+        "description": "Risponde con una risposta salvata senza rimuovere il contenuto (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "post",
+          "comment"
+        ],
+        "endpoint": "/internal/menu/saved-response-comment"
+      },
+      {
+        "label": "Messaggia risposta salvata…",
+        "description": "Invia una risposta salvata all'autore senza rimuovere il contenuto (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "post",
+          "comment"
+        ],
+        "endpoint": "/internal/menu/saved-response-message"
+      },
+      {
+        "label": "Crea post team mod…",
+        "description": "Post testuale distinto a nome del team moderatori (solo moderatori).",
+        "forUserType": "moderator",
+        "location": "subreddit",
+        "endpoint": "/internal/menu/mod-team-post"
+      },
+      {
+        "label": "Modifica template risposte…",
+        "description": "Modifica i template delle risposte salvate dal menu subreddit (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "subreddit"
+        ],
+        "endpoint": "/internal/menu/edit-templates"
+      },
+      {
+        "label": "Cancella contenuto bot…",
+        "description": "Cancella davvero questo post/commento dell'account bot (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "post",
+          "comment"
+        ],
+        "endpoint": "/internal/menu/delete-bot-content"
       },
       {
         "label": "Rimuovi con doppio motivo…",
@@ -79,7 +135,7 @@
       },
       {
         "label": "Metti in evidenza…",
-        "description": "Aggiunge questo commento ai commenti in evidenza del post (solo moderatori).",
+        "description": "Aggiunge questo commento al commento in evidenza del bot (solo moderatori).",
         "forUserType": "moderator",
         "location": [
           "comment"
@@ -88,12 +144,21 @@
       },
       {
         "label": "Rimuovi dall'evidenza…",
-        "description": "Toglie questo commento dai commenti in evidenza del post (solo moderatori).",
+        "description": "Toglie solo questo commento dal commento in evidenza, gli altri restano (solo moderatori).",
         "forUserType": "moderator",
         "location": [
           "comment"
         ],
         "endpoint": "/internal/menu/spotlight-remove"
+      },
+      {
+        "label": "Cancella commento in evidenza…",
+        "description": "Cancella tutto il commento in evidenza del bot e svuota l'evidenza del post (solo moderatori).",
+        "forUserType": "moderator",
+        "location": [
+          "comment"
+        ],
+        "endpoint": "/internal/menu/spotlight-delete-sticky"
       },
       {
         "label": "Bot health check",
@@ -118,7 +183,14 @@
     "rapidRemoverEditForm": "/internal/forms/rapid-remover-edit",
     "rapidRemoverPreferencesForm": "/internal/forms/rapid-remover-preferences",
     "spotlightAddForm": "/internal/forms/spotlight-add",
-    "spotlightRemoveForm": "/internal/forms/spotlight-remove"
+    "spotlightRemoveForm": "/internal/forms/spotlight-remove",
+    "savedResponseForm": "/internal/forms/saved-response",
+    "savedResponseEditForm": "/internal/forms/saved-response-edit",
+    "modTeamPostForm": "/internal/forms/mod-team-post",
+    "deleteBotContentForm": "/internal/forms/delete-bot-content",
+    "purgeForm": "/internal/forms/purge",
+    "spotlightDeleteStickyForm": "/internal/forms/spotlight-delete-sticky",
+    "editTemplatesForm": "/internal/forms/edit-templates"
   },
   "scheduler": {
     "tasks": {
@@ -132,6 +204,9 @@
       },
       "mopBatch": {
         "endpoint": "/internal/scheduler/mop-batch"
+      },
+      "purgeBatch": {
+        "endpoint": "/internal/scheduler/purge-batch"
       }
     }
   },
@@ -327,7 +402,7 @@
           "adminTattlerProtectModRemovals": {
             "type": "boolean",
             "label": "Proteggi le rimozioni mod",
-            "helpText": "Ri-rimuove se un Admin riapprova.",
+            "helpText": "Rimuove nuovamente se un Admin riapprova.",
             "defaultValue": true
           },
           "adminTattlerProtectWindowDays": {
@@ -361,19 +436,15 @@
             ],
             "defaultValue": "off"
           },
-          "mopDefaultRemove": {
-            "type": "boolean",
-            "label": "Comment Mop · rimuovi",
-            "defaultValue": true
-          },
-          "mopDefaultLock": {
-            "type": "boolean",
-            "label": "Comment Mop · lock",
-            "defaultValue": true
-          },
           "mopMaxComments": {
             "type": "number",
             "label": "Comment Mop · limite per lotto",
+            "helpText": "Oltre il limite continua a lotti.",
+            "defaultValue": 200
+          },
+          "purgeMaxItems": {
+            "type": "number",
+            "label": "Purge utente · limite per lotto",
             "helpText": "Oltre il limite continua a lotti.",
             "defaultValue": 200
           },
@@ -391,6 +462,44 @@
             "type": "boolean",
             "label": "Voce dei mod · distinguish",
             "defaultValue": true
+          },
+          "savedResponseDefaultEdit": {
+            "type": "boolean",
+            "label": "Risposta salvata · modifica prima di inviare",
+            "defaultValue": true
+          },
+          "savedResponseDefaultPin": {
+            "type": "boolean",
+            "label": "Risposta salvata · pin commento",
+            "defaultValue": true
+          },
+          "savedResponseDefaultLock": {
+            "type": "boolean",
+            "label": "Risposta salvata · lock commento",
+            "defaultValue": true
+          },
+          "savedResponseTitleKeywords": {
+            "type": "string",
+            "label": "Risposta salvata · parole chiave titolo",
+            "helpText": "Separate da virgola, sensibili a maiuscole/minuscole. Vuoto = tutte le risposte salvate.",
+            "defaultValue": ""
+          },
+          "savedResponseTemplates": {
+            "type": "paragraph",
+            "label": "Risposta salvata · template extra",
+            "helpText": "Solo template BoToLa (i motivi di rimozione sono esclusi): blocchi separati da una riga ---, prima riga titolo, resto testo. Segnaposto: {author}, {subreddit}, {kind}, {link}. I template PROVA sono di test, sostituiscili con quelli veri.",
+            "defaultValue": "PROVA 1 - Ritardi spedizioni\nCiao u/{author}, in questo periodo ci sono ritardi nelle spedizioni: dai un'occhiata al post fissato in r/{subreddit} prima di aprire un nuovo post.\n---\nPROVA 2 - Pacco smarrito\nCiao u/{author}, se il pacco risulta smarrito apri una segnalazione dall'app Vinted e insisti con l'assistenza: conserva schermate e numero di tracciamento.\n---\nPROVA 3 - Template di test\nQuesto è un template di prova di BoToLa per r/{subreddit}. Contenuto: {kind} ([apri]({link}))\n---\nDAC7 - riferimenti wiki\nCiao u/{author}, ecco il link con i riferimenti alla wiki riguardo la DAC7: {wiki:dac7}. Dagli un'occhiata, trovi spiegato quando scatta la comunicazione dei dati e cosa devi fare."
+          },
+          "savedResponseDefaultLockOriginal": {
+            "type": "boolean",
+            "label": "Risposta salvata · lock contenuto originale",
+            "defaultValue": false
+          },
+          "savedResponseMessageSubject": {
+            "type": "string",
+            "label": "Risposta salvata · oggetto messaggio",
+            "helpText": "Oggetto fisso dei messaggi, non modificabile nel form. Segnaposto: {subreddit}, {author}, {kind}, {link}.",
+            "defaultValue": "Messaggio dai moderatori di r/{subreddit}"
           },
           "rapidRemoverHeader": {
             "type": "paragraph",
@@ -523,18 +632,6 @@
             "type": "boolean",
             "label": "Commenti in evidenza · lock commento in evidenza",
             "defaultValue": true
-          },
-          "spotlightHeader": {
-            "type": "paragraph",
-            "label": "Commenti in evidenza · testo iniziale",
-            "helpText": "Segnaposto: {count}, {subreddit}. Vuoto = nessun testo iniziale.",
-            "defaultValue": ""
-          },
-          "spotlightFooter": {
-            "type": "paragraph",
-            "label": "Commenti in evidenza · testo finale",
-            "helpText": "Segnaposto: {count}, {subreddit}. Vuoto = nessun testo finale.",
-            "defaultValue": ""
           },
           "spotlightBlockedDomains": {
             "type": "string",

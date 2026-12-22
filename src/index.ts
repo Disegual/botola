@@ -46,9 +46,24 @@ import {
   runStickyArchiver,
 } from './server/modules.js';
 import {
+  formDeleteBotContent,
+  formEditTemplates,
+  formModTeamPost,
+  formSavedResponse,
+  formSavedResponseEdit,
+  menuDeleteBotContent,
+  menuEditTemplates,
+  menuModTeamPost,
+  menuSavedResponseComment,
+  menuSavedResponseMessage,
+} from './server/savedResponse.js';
+import { formPurge, menuPurge, runPurgeBatchJob } from './server/purge.js';
+import {
   formSpotlightAdd,
+  formSpotlightDeleteSticky,
   formSpotlightRemove,
   menuSpotlightAdd,
+  menuSpotlightDeleteSticky,
   menuSpotlightRemove,
 } from './server/spotlight.js';
 import {
@@ -234,6 +249,17 @@ const server = createServer(async (req, res) => {
         await respond(200, {} satisfies TaskResponse);
         return;
       }
+      case '/internal/scheduler/purge-batch': {
+        const input = await readJson<TaskRequest<{ jobId?: string }>>(req);
+        await withContext(async () => {
+          const bot = await loadSettings();
+          if (input.data?.jobId) {
+            await runPurgeBatchJob(bot, input.data.jobId);
+          }
+        });
+        await respond(200, {} satisfies TaskResponse);
+        return;
+      }
       case '/internal/scheduler/mop-batch': {
         const input = await readJson<TaskRequest<{ jobId?: string }>>(req);
         await withContext(async () => {
@@ -246,11 +272,18 @@ const server = createServer(async (req, res) => {
         return;
       }
       case '/internal/menu/mop':
+      case '/internal/menu/purge':
       case '/internal/menu/voice':
+      case '/internal/menu/saved-response-comment':
+      case '/internal/menu/saved-response-message':
+      case '/internal/menu/mod-team-post':
+      case '/internal/menu/edit-templates':
+      case '/internal/menu/delete-bot-content':
       case '/internal/menu/rapid-remover':
       case '/internal/menu/rapid-remover-preferences':
       case '/internal/menu/spotlight-add':
       case '/internal/menu/spotlight-remove':
+      case '/internal/menu/spotlight-delete-sticky':
       case '/internal/menu/health':
       case '/internal/menu/shadow-log': {
         const request = await readJson<MenuItemRequest>(req);
@@ -259,7 +292,19 @@ const server = createServer(async (req, res) => {
           let response: UiResponse;
           try {
             if (pathname === '/internal/menu/mop') response = await menuMop(bot, request);
+            else if (pathname === '/internal/menu/purge') response = await menuPurge(bot, request);
             else if (pathname === '/internal/menu/voice') response = await menuVoice(bot, request);
+            else if (pathname === '/internal/menu/saved-response-comment') {
+              response = await menuSavedResponseComment(bot, request);
+            } else if (pathname === '/internal/menu/saved-response-message') {
+              response = await menuSavedResponseMessage(bot, request);
+            } else if (pathname === '/internal/menu/mod-team-post') {
+              response = await menuModTeamPost(bot);
+            } else if (pathname === '/internal/menu/edit-templates') {
+              response = await menuEditTemplates(bot);
+            } else if (pathname === '/internal/menu/delete-bot-content') {
+              response = await menuDeleteBotContent(bot, request);
+            }
             else if (pathname === '/internal/menu/rapid-remover') {
               response = await menuRapidRemover(bot, request);
             } else if (pathname === '/internal/menu/rapid-remover-preferences') {
@@ -268,6 +313,8 @@ const server = createServer(async (req, res) => {
               response = await menuSpotlightAdd(bot, request);
             } else if (pathname === '/internal/menu/spotlight-remove') {
               response = await menuSpotlightRemove(bot, request);
+            } else if (pathname === '/internal/menu/spotlight-delete-sticky') {
+              response = await menuSpotlightDeleteSticky(bot, request);
             } else if (pathname === '/internal/menu/health') response = await menuHealth(bot);
             else response = await menuShadowLog(bot);
           } catch (error) {
@@ -281,19 +328,38 @@ const server = createServer(async (req, res) => {
         return;
       }
       case '/internal/forms/mop':
+      case '/internal/forms/purge':
       case '/internal/forms/voice':
+      case '/internal/forms/saved-response':
+      case '/internal/forms/saved-response-edit':
+      case '/internal/forms/mod-team-post':
+      case '/internal/forms/edit-templates':
+      case '/internal/forms/delete-bot-content':
       case '/internal/forms/rapid-remover':
       case '/internal/forms/rapid-remover-edit':
       case '/internal/forms/rapid-remover-preferences':
       case '/internal/forms/spotlight-add':
-      case '/internal/forms/spotlight-remove': {
+      case '/internal/forms/spotlight-remove':
+      case '/internal/forms/spotlight-delete-sticky': {
         const values = await readJson<Record<string, unknown>>(req);
         await withContext(async () => {
           const bot = await loadSettings();
           let response: UiResponse;
           try {
             if (pathname === '/internal/forms/mop') response = await formMop(bot, values);
+            else if (pathname === '/internal/forms/purge') response = await formPurge(bot, values);
             else if (pathname === '/internal/forms/voice') response = await formVoice(bot, values);
+            else if (pathname === '/internal/forms/saved-response') {
+              response = await formSavedResponse(bot, values);
+            } else if (pathname === '/internal/forms/saved-response-edit') {
+              response = await formSavedResponseEdit(bot, values);
+            } else if (pathname === '/internal/forms/mod-team-post') {
+              response = await formModTeamPost(bot, values);
+            } else if (pathname === '/internal/forms/edit-templates') {
+              response = await formEditTemplates(bot, values);
+            } else if (pathname === '/internal/forms/delete-bot-content') {
+              response = await formDeleteBotContent(bot, values);
+            }
             else if (pathname === '/internal/forms/rapid-remover-edit') {
               response = await formRapidRemoverEdit(bot, values);
             } else if (pathname === '/internal/forms/rapid-remover-preferences') {
@@ -302,6 +368,8 @@ const server = createServer(async (req, res) => {
               response = await formSpotlightAdd(bot, values);
             } else if (pathname === '/internal/forms/spotlight-remove') {
               response = await formSpotlightRemove(bot, values);
+            } else if (pathname === '/internal/forms/spotlight-delete-sticky') {
+              response = await formSpotlightDeleteSticky(bot, values);
             } else response = await formRapidRemover(bot, values);
           } catch (error) {
             await recordError(`form:${pathname}`, error);

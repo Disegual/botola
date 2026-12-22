@@ -244,8 +244,6 @@ async function applyState(
 
   const text = buildSpotlightText({
     entries: state.entries,
-    header: bot.spotlightHeader,
-    footer: bot.spotlightFooter,
     subreddit: subredditName(),
     showAuthor: bot.spotlightShowAuthor,
   });
@@ -705,4 +703,87 @@ export async function syncSpotlightCommentRemoved(
   } catch (error) {
     await recordError('spotlight-sync-remove', error);
   }
+}
+
+/* ------------------------------------------- Cancella commento in evidenza */
+
+export async function menuSpotlightDeleteSticky(
+  bot: BotSettings,
+  request: MenuItemRequest
+): Promise<UiResponse> {
+  if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
+  if (moduleMode(bot, 'spotlight') === 'off') return toast(OFF_TOAST);
+  if (!request.targetId.startsWith('t1_')) {
+    return toast('Il commento in evidenza è un commento.');
+  }
+  const postId = await resolvePostId(request.targetId);
+  if (!postId) return toast('Questo non è il commento in evidenza del bot.');
+  const state = await loadState(postId);
+  if (state.stickyCommentId !== request.targetId) {
+    return toast('Questo non è il commento in evidenza del bot.');
+  }
+  await saveFormState('spotlightDeleteStickyForm', { targetId: request.targetId });
+  return {
+    showForm: {
+      name: 'spotlightDeleteStickyForm',
+      form: {
+        title: 'Cancella commento in evidenza',
+        description:
+          `Cancella davvero il commento in evidenza del bot e svuota ` +
+          `l'evidenza di questo post (${state.entries.length} commenti citati). ` +
+          'I commenti originali non vengono toccati.',
+        acceptLabel: 'Cancella commento in evidenza',
+        cancelLabel: 'Annulla',
+        fields: [
+          targetField(request.targetId),
+          confirmField('voglio cancellare il commento in evidenza del bot'),
+        ],
+      },
+    },
+  };
+}
+
+export async function formSpotlightDeleteSticky(
+  bot: BotSettings,
+  valuesInput: FormValues
+): Promise<UiResponse> {
+  const values = await withFormStateFallback('spotlightDeleteStickyForm', valuesInput, [
+    'targetId',
+  ]);
+  if (!(await hasModeratorPermission())) return toast('Servono permessi moderatore.');
+  const mode = moduleMode(bot, 'spotlight');
+  if (mode === 'off') return toast(OFF_TOAST);
+  if (!boolValue(values, 'confirm', false)) {
+    return toast('Conferma mancante: nessuna azione.');
+  }
+  const targetId = stringValue(values, 'targetId');
+  if (!targetId.startsWith('t1_')) return toast('Commento mancante.');
+  const postId = await resolvePostId(targetId);
+  if (!postId) return toast('Questo non è il commento in evidenza del bot.');
+  const state = await loadState(postId);
+  if (state.stickyCommentId !== targetId) {
+    return toast('Questo non è il commento in evidenza del bot.');
+  }
+  const detail =
+    `Cancellerei il commento in evidenza ${targetId} di ${postId} ` +
+    `e svuoterei l'evidenza (${state.entries.length} commenti citati)`;
+  if (mode === 'shadow') {
+    await recordShadow(bot, {
+      module: 'spotlight',
+      action: 'spotlight-delete-sticky',
+      targetId,
+      detail,
+    });
+    return toast(`[Shadow] ${detail}`);
+  }
+  try {
+    const sticky = await reddit.getCommentById(targetId as T1);
+    await sticky.delete();
+  } catch (error) {
+    await recordError('spotlight-delete-sticky', error);
+    return toast('Cancellazione fallita: vedi log/health check. Stato conservato, puoi riprovare.');
+  }
+  await clearIndexes([targetId, ...state.entries.map((entry) => entry.commentId)]);
+  await redis.del(stateKey(postId)).catch(() => undefined);
+  return toast('Commento in evidenza cancellato ed evidenza svuotata.', 'success');
 }

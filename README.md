@@ -34,13 +34,15 @@ BoToLa can alert moderators by modmail and/or Discord when a Reddit Admin acts o
 
 Moderator-only menu actions use confirmation forms:
 
-- **Comment Mop** — bulk-removes and/or locks comments under a post or comment, in batches, with a final modmail report. Distinguished comments and comments that are already removed and locked are always skipped; this cannot be disabled.
+- **Comment Mop** — bulk-locks comments only (no removal, ban, or user purge) under a post or comment, in batches, with a final modmail report. Distinguished comments and comments that are already removed and locked are always skipped; this cannot be disabled.
+- **Saved response without removal** — moderator menu actions **Commenta risposta salvata…** and **Messaggia risposta salvata…** on posts/comments reply with one of the saved response templates defined in the bot settings (`savedResponseTemplates`) without removing the content; native removal reasons are deliberately excluded from this feature. The text can be edited before sending (placeholders `{author}`, `{subreddit}`, `{kind}`, `{link}`/`{url}`, `{count}` and `{{macro}}` forms are expanded); comments are distinguished with optional pin (posts) and lock, messages go to the author only as subreddit modmail, never as a bot-account DM. A case-sensitive title-keyword filter can limit which saved responses are offered. **Crea post team mod…** (subreddit menu) publishes a distinguished text post from the bot account with optional pin/lock. **Cancella contenuto bot…** (post/comment moderator menu) truly deletes bot-authored content after confirmation; it refuses content not authored by the bot account.
+- **Purge user** — moderator menu on a post/comment removes the author's posts and/or comments in this subreddit only, in scheduler batches with a final modmail report; optional spam removal and optional ban (duration in days, 0 = permanent, with reason). Requires typing the username to confirm and refuses moderators.
 - **Official moderator reply** — publishes an official moderator comment without removing the content, with optional pin, lock, and distinguish.
 - **Remove with multiple reasons** — the moderator picks one or more saved subreddit removal reasons and/or writes a custom reason; the post or comment is removed **only when the form is confirmed** (opening or cancelling the form leaves the content untouched, including cancelling the edit step). The reason is delivered only as a comment (never a DM or modmail), sticky and distinguished by default, optionally locked, with per-removal sticky/distinguish/lock choices. A single reason uses the single header/footer; multiple reasons use the multi header/footer with `{count}`, `{reasons}`, `{author}`, `{subreddit}`, `{kind}`, and `{link}`/`{url}` placeholders. The composed comment follows a fixed layout: header, `---`, the reasons numbered `**1**: …`, `**2**: …` separated by `---` (a single reason is not numbered), `---`, footer, `---`, and a final `[Post Link]`/`[Comment Link]` to the removed content (not duplicated if the footer already contains it); `{reasons}` expands to that numbered, separator-joined list. Pre-existing header/footer text can be stripped from individual reasons before they are combined, including both the current and the previous known footer (with or without a trailing `^`) and an already-appended final link. An optional edit step lets the moderator adjust the message title and body separately, plus the lock/sticky/distinguish choices, before anything is removed or published. An optional native moderator note with the selected reasons can be added to the author (subreddit default plus per-moderator preference). The form shows a compact author summary (account age, karma, recent removals/bans/mutes from the mod log, linked social domains, and the latest native mod note, with ⚠️ flags over configurable thresholds). The form also opens on content written by moderators (including the moderator using the action), author summary included; submitting there is refused with a clear toast and no action, instead of failing silently.
 
 ### Highlighted comments
 
-Moderator-only comment menu actions (**Metti in evidenza…** / **Rimuovi dall'evidenza…**) collect multiple comments from multiple people in the same post into one distinguished sticky comment maintained by the bot. Each block reads "I moderatori hanno pinnato un [commento](permalink) di [u/author](/user/author/):" followed by the quoted text (author part omitted when `spotlightShowAuthor` is off), with an optional moderator note above the block, in the order comments were added; blocks are separated by a blank line, with no title or separators by default. Duplicates are rejected and a configurable per-post maximum applies. Removing the last highlighted comment deletes the sticky. If a highlighted comment is edited, its block is updated; if it is deleted, removed, or marked as spam, its block is removed. Header and footer texts support `{count}` and `{subreddit}` placeholders, and the sticky can be locked. No post flair is applied. A blocked-domains guard (`spotlightBlockedDomains`, default `vinted.` = the registrable Vinted domain on any TLD, subdomains included; lookalikes such as `notvinted.it` or `vinted.evil.com` do not match) protects the sticky: a comment containing a blocked domain cannot be highlighted (the original is left untouched, the moderator decides), and if a highlighted comment is edited to add a blocked domain, its block is removed from the sticky (deleting the sticky if it was the last block) and the original comment is removed (normal removal, not spam). The same applies when entries are refreshed before applying the sticky. In shadow mode the guard only records what it would do.
+Moderator-only comment menu actions (**Metti in evidenza…** / **Rimuovi dall'evidenza…**) collect multiple comments from multiple people in the same post into one distinguished sticky comment maintained by the bot. Each block reads "I moderatori hanno pinnato un [commento](permalink) di [u/author](/user/author/):" followed by the quoted text (author part omitted when `spotlightShowAuthor` is off), with an optional moderator note above the block, in the order comments were added; blocks are separated by a blank line, with no title or separators by default. Duplicates are rejected and a configurable per-post maximum applies. Removing the last highlighted comment deletes the sticky. If a highlighted comment is edited, its block is updated; if it is deleted, removed, or marked as spam, its block is removed. The sticky can be locked. No post flair is applied. A blocked-domains guard (`spotlightBlockedDomains`, default `vinted.` = the registrable Vinted domain on any TLD, subdomains included; lookalikes such as `notvinted.it` or `vinted.evil.com` do not match) protects the sticky: a comment containing a blocked domain cannot be highlighted (the original is left untouched, the moderator decides), and if a highlighted comment is edited to add a blocked domain, its block is removed from the sticky (deleting the sticky if it was the last block) and the original comment is removed (normal removal, not spam). The same applies when entries are refreshed before applying the sticky. In shadow mode the guard only records what it would do.
 
 ### Health check and shadow log
 
@@ -73,7 +75,7 @@ Menu actions are moderator-only and moderator permission is checked again on the
 
 ## Settings
 
-Settings are organized into seven groups with 77 fields. Setting keys are listed so moderators and maintainers can match this document to the app configuration exactly. All module modes default to `off`, and all webhook fields default to empty.
+Settings are organized into seven groups with 81 fields. Setting keys are listed so moderators and maintainers can match this document to the app configuration exactly. All module modes default to `off`, and all webhook fields default to empty.
 
 > Discord webhook URLs entered in subreddit settings are visible to anyone who can access the app settings page. Limit access to trusted moderators. Webhooks must use the `https://discord.com/api/webhooks/…` form.
 
@@ -122,12 +124,18 @@ Settings are organized into seven groups with 77 fields. Setting keys are listed
 | Setting | Purpose | Default |
 | --- | --- | --- |
 | `manualActionsMode` | Mode for Comment Mop, official moderator reply, and Remove with multiple reasons. | `off` |
-| `mopDefaultRemove` | Default Remove choice in the Comment Mop form. | `true` |
-| `mopDefaultLock` | Default Lock choice in the Comment Mop form. | `true` |
+| `purgeMaxItems` | Maximum contents processed per Purge user batch. | `200` |
 | `mopMaxComments` | Maximum comments processed per Comment Mop batch. | `200` |
 | `voiceDefaultPin` | Default Pin choice for an official moderator reply. | `true` |
 | `voiceDefaultLock` | Default Lock choice for an official moderator reply. | `true` |
 | `voiceDefaultDistinguish` | Default Distinguish choice for an official moderator reply. | `true` |
+| `savedResponseDefaultEdit` | Default Edit-before-sending choice for saved responses. | `true` |
+| `savedResponseDefaultPin` | Default Pin choice for saved-response comments. | `true` |
+| `savedResponseDefaultLock` | Default Lock choice for saved-response comments. | `true` |
+| `savedResponseTitleKeywords` | Comma-separated case-sensitive keywords that must appear in a saved response title for it to be offered; empty shows all. | _(empty)_ |
+| `savedResponseTemplates` | Extra saved-response templates defined in settings: blocks separated by a `---` line, first line title, rest message; the only responses offered by the saved-response actions (native removal reasons excluded), subject to the title-keyword filter. | _(empty)_ |
+| `savedResponseMessageSubject` | Fixed subject for saved-response messages (not editable in the form); supports `{subreddit}`, `{author}`, `{kind}`, `{link}`. | `Messaggio dai moderatori di r/{subreddit}` |
+| `savedResponseDefaultLockOriginal` | Default Lock-original-content choice for saved responses. | `false` |
 | `rapidRemoverHeader` | Opening text of the removal message; supports `{{author}}`, `{{subreddit}}`, and `{{kind}}`. | `Ciao {{author}}, grazie per aver partecipato a r/{{subreddit}}. Il tuo {{kind}} è stato rimosso per questo motivo:` |
 | `rapidRemoverFooter` | Closing text of the removal message. | `*Ti invitiamo a leggere le nostre [Regole](/r/{subreddit}/about/rules) prima di partecipare.* ^([Come trovare le regole del sub](https://www.reddit.com/r/LearnToReddit/s/a1LUpFMHWM).)` |
 | `rapidRemoverStickyComment` | Lock the sticky reason comment by default. | `true` |
@@ -153,8 +161,6 @@ Settings are organized into seven groups with 77 fields. Setting keys are listed
 | `spotlightMaxComments` | Maximum highlighted comments per post. | `10` |
 | `spotlightShowAuthor` | Show the author of each quoted comment. | `true` |
 | `spotlightLockSticky` | Lock the highlighted-comments sticky. | `true` |
-| `spotlightHeader` | Optional opening text of the sticky; supports `{count}` and `{subreddit}`. | _(empty)_ |
-| `spotlightFooter` | Closing text of the sticky; supports `{count}` and `{subreddit}`. | _(empty)_ |
 | `spotlightBlockedDomains` | Comma-separated blocked domains for highlighted comments; `vinted.` matches the registrable Vinted domain on any TLD. Empty disables the guard. | `vinted.` |
 
 ### Content
@@ -211,6 +217,14 @@ npm test        # typecheck + lint + unit tests + config check + build
 Built with Devvit Web (`@devvit/web` 0.15.8), Vite, and ESLint. Unit tests cover the pure logic in `src/core/`. The config check verifies that settings, defaults, and endpoints declared in `devvit.json` match the code and that every module defaults to off.
 
 ## Changelog
+
+### Unreleased — after v0.1.5 (2026-12-22, GitHub only, not published on Devvit)
+
+- Saved-response templates now support wiki placeholders: `{wiki:page}` expands to a verified clickable link to that wiki page and `{wiki-links:page}` to a bullet list of links contained in the page (max 20, deduplicated); unknown pages leave the placeholder visible. Templates live on the wiki page `botola/risposte-salvate`: the bot reads them from there on every use, so editing the wiki updates templates automatically, with the Devvit settings field as fallback before the page exists. New subreddit moderator menu **Modifica template risposte…** edits templates from the phone and writes them back to that wiki page, which is created with small grey `^` instruction lines explaining `{author}`, `{subreddit}`, `{kind}`, `{link}`, `{wiki:page}` and `{wiki-links:page}` (instruction lines are ignored by the parser). Default templates include three PROVA test templates and a DAC7 wiki template using `{wiki:dac7}`; `{link}` in the test template is wrapped as `[apri]({link})` for mobile readability.
+
+### v0.1.5 — 2026-12-22
+
+- Saved responses without removal: comment/message moderator menu actions using only the saved response templates defined in the bot settings (native removal reasons excluded), edit-before-sending with placeholder expansion, pin/lock for comments, subreddit-modmail-only delivery for messages (never a bot DM), and a case-sensitive title-keyword filter (settings 77 → 81 fields). Added distinguished mod-team post creation and a moderator-menu delete action for bot-authored content (confirmation required, refuses non-bot content), replacing any reply-command deletion. Highlighted-comment header/footer settings (`spotlightHeader`/`spotlightFooter`) removed; sticky format unchanged.
 
 ### v0.1.3 — 2026-12-22
 

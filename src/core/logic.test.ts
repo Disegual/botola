@@ -16,6 +16,8 @@ import {
   isCommentGone,
   buildRemovalText,
   expandRemovalTemplate,
+  filterSavedResponses,
+  parseSavedResponseTemplates,
   formatAuthorSummary,
   cooldownBucket,
   dedupeKey,
@@ -71,7 +73,7 @@ test('settings: default tutti OFF, flatten gruppi, coercizioni', () => {
   assert.equal(bot.spotlightLockSticky, true);
   assert.equal(bot.spotlightBlockedDomains, 'vinted.');
   assert.equal(bot.lockRemovedPosts, true);
-  assert.equal(bot.mopDefaultLock, true);
+  assert.equal(bot.mopMaxComments, 200);
   // Allineamento settings reali 2026-12-16: Q&A di default, Rimozione con doppio motivo
   // lock ON + motivi nativi, archiver MegaThread senza età.
   assert.equal(bot.commentSortValue, 'QA');
@@ -300,28 +302,24 @@ test('comment mop: selezione con skip e limite lotto', () => {
     { id: 't1_2', distinguished: true, removed: false, locked: false },
     { id: 't1_3', distinguished: false, removed: true, locked: true },
     { id: 't1_4', distinguished: false, removed: true, locked: false },
-    { id: 't1_5', distinguished: false, removed: false, locked: false },
+    { id: 't1_5', author: 'ModUno', distinguished: false, removed: false, locked: false },
   ];
   const selection = mopSelect(candidates, {
-    remove: true,
-    lock: true,
+    moderatorNames: new Set(['moduno']),
     skipDistinguished: true,
     skipAlreadyActioned: true,
     maxComments: 200,
   });
-  assert.deepEqual(selection.toRemove, ['t1_1', 't1_5']);
-  assert.deepEqual(selection.toLock, ['t1_1', 't1_4', 't1_5']);
-  assert.equal(selection.skipped, 2);
+  assert.deepEqual(selection.toLock, ['t1_1', 't1_4']);
+  assert.equal(selection.skipped, 3);
   assert.equal(selection.truncated, false);
 
   const limited = mopSelect(candidates, {
-    remove: true,
-    lock: false,
     skipDistinguished: false,
     skipAlreadyActioned: false,
     maxComments: 1,
   });
-  assert.deepEqual(limited.toRemove, ['t1_1']);
+  assert.deepEqual(limited.toLock, ['t1_1']);
   assert.equal(limited.truncated, true);
 });
 
@@ -815,12 +813,10 @@ test('commenti in evidenza: più autori, duplicati, limite, rimozione', () => {
   assert.equal(over.status, 'max');
   assert.equal(over.entries.length, 2);
 
-  // Formato esatto, header/footer vuoti: niente titolo, niente
-  // separatori, blocchi separati da riga vuota.
+  // Formato esatto: niente titolo, niente separatori, blocchi
+  // separati da riga vuota.
   const text = buildSpotlightText({
     entries: result.entries,
-    header: '',
-    footer: '',
     subreddit: 'VintedItalia',
     showAuthor: true,
   });
@@ -842,20 +838,8 @@ test('commenti in evidenza: più autori, duplicati, limite, rimozione', () => {
   assert.ok(!text.includes('**'));
 
   // Header/footer configurati restano in cima/fondo con placeholder.
-  const framed = buildSpotlightText({
-    entries: result.entries,
-    header: 'Inizio ({count} su r/{subreddit})',
-    footer: 'Fine {count}',
-    subreddit: 'VintedItalia',
-    showAuthor: true,
-  });
-  assert.ok(framed.startsWith('Inizio (2 su r/VintedItalia)\n\n'));
-  assert.ok(framed.endsWith('\n\nFine 2'));
-
   const hidden = buildSpotlightText({
     entries: result.entries,
-    header: '',
-    footer: '',
     subreddit: 'VintedItalia',
     showAuthor: false,
   });
@@ -981,3 +965,24 @@ test('form: fallback valori tecnici disabled da stato salvato', () => {
   // Chiave assente anche nello stato: resta assente.
   assert.equal(merged['permalink'], undefined);
 });
+
+test('filterSavedResponses: vuoto = tutte, filtro case-sensitive sul titolo', () => {
+  const reasons = [
+    { id: '1', title: 'App ritardi', message: 'a' },
+    { id: '2', title: 'app altro', message: 'b' },
+    { id: '3', title: 'Spam', message: 'c' },
+  ];
+  assert.equal(filterSavedResponses(reasons, '').length, 3);
+  assert.deepEqual(filterSavedResponses(reasons, 'App').map((r) => r.id), ['1']);
+  assert.deepEqual(filterSavedResponses(reasons, 'Spam, App').map((r) => r.id), ['1', '3']);
+});
+
+test('parseSavedResponseTemplates: blocchi titolo/testo separati da ---', () => {
+  const parsed = parseSavedResponseTemplates(
+    'Ritardi spedizioni\nCiao {author}, controlla il tracking.\n---\nSolo titolo\n---\nTruffe\nRiga 1\nRiga 2'
+  );
+  assert.deepEqual(parsed.map((t) => t.title), ['Ritardi spedizioni', 'Truffe']);
+  assert.equal(parsed[1]?.message, 'Riga 1\nRiga 2');
+  assert.deepEqual(parseSavedResponseTemplates(''), []);
+});
+

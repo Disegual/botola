@@ -386,14 +386,15 @@ export function abuseDecision(input: {
 
 export interface MopCandidate {
   id: string;
+  author?: string;
   distinguished: boolean;
   removed: boolean;
   locked: boolean;
 }
 
 export interface MopOptions {
-  remove: boolean;
-  lock: boolean;
+  /** Nomi moderatori minuscoli: i loro commenti vengono sempre ignorati. */
+  moderatorNames?: ReadonlySet<string>;
   skipDistinguished: boolean;
   skipAlreadyActioned: boolean;
   maxComments: number;
@@ -402,13 +403,20 @@ export interface MopOptions {
 export function mopSelect(
   candidates: readonly MopCandidate[],
   options: MopOptions
-): { toRemove: string[]; toLock: string[]; skipped: number; truncated: boolean } {
-  const toRemove: string[] = [];
+): { toLock: string[]; skipped: number; truncated: boolean } {
+
   const toLock: string[] = [];
   let skipped = 0;
   let truncated = false;
   const cap = Math.max(0, Math.floor(options.maxComments));
   for (const candidate of candidates) {
+    if (
+      candidate.author &&
+      options.moderatorNames?.has(candidate.author.toLocaleLowerCase('en-US'))
+    ) {
+      skipped++;
+      continue;
+    }
     if (options.skipDistinguished && candidate.distinguished) {
       skipped++;
       continue;
@@ -417,20 +425,18 @@ export function mopSelect(
       skipped++;
       continue;
     }
-    const wantsRemove = options.remove && !candidate.removed;
-    const wantsLock = options.lock && !candidate.locked;
-    if (!wantsRemove && !wantsLock) {
+    const wantsLock = !candidate.locked;
+    if (!wantsLock) {
       skipped++;
       continue;
     }
-    if (toRemove.length + toLock.length >= cap && cap > 0) {
+    if (toLock.length >= cap && cap > 0) {
       truncated = true;
       break;
     }
-    if (wantsRemove) toRemove.push(candidate.id);
-    if (wantsLock) toLock.push(candidate.id);
+    toLock.push(candidate.id);
   }
-  return { toRemove, toLock, skipped, truncated };
+  return { toLock, skipped, truncated };
 }
 
 /* ------------------------------------------------------- testi rimozione/voce */
@@ -1063,15 +1069,9 @@ function quoteMarkdown(text: string): string {
  */
 export function buildSpotlightText(input: {
   entries: readonly SpotlightEntry[];
-  header: string;
-  footer: string;
   subreddit: string;
   showAuthor: boolean;
 }): string {
-  const values = {
-    count: String(input.entries.length),
-    subreddit: input.subreddit,
-  };
   const blocks = input.entries.map((entry) => {
     const lines: string[] = [];
     const note = entry.note?.trim();
@@ -1087,11 +1087,7 @@ export function buildSpotlightText(input: {
     lines.push('', quoteMarkdown(truncate(entry.body, 2000)));
     return lines.join('\n');
   });
-  const parts = [
-    fillTemplate(input.header.trim(), values),
-    blocks.join('\n\n'),
-    fillTemplate(input.footer.trim(), values),
-  ].filter((part) => part.length > 0);
+  const parts = [blocks.join('\n\n')].filter((part) => part.length > 0);
   return parts.join('\n\n');
 }
 
@@ -1258,4 +1254,38 @@ export function mergeTechnicalValues(
     }
   }
   return out;
+}
+
+/** Filtro risposte salvate: parole chiave case-sensitive nel titolo. */
+export function filterSavedResponses(
+  reasons: readonly RemovalReasonOption[],
+  keywordsText: string
+): RemovalReasonOption[] {
+  const keywords = keywordsText.split(',').map((k) => k.trim()).filter(Boolean);
+  if (keywords.length === 0) return [...reasons];
+  return reasons.filter((r) => keywords.some((k) => r.title.includes(k)));
+}
+
+/**
+ * Template risposte salvate definiti nelle impostazioni BoToLa.
+ * Formato: blocchi separati da una riga con solo ---; prima riga del
+ * blocco = titolo, resto = testo (markdown, segnaposto supportati).
+ */
+export function parseSavedResponseTemplates(text: string): RemovalReasonOption[] {
+  const cleaned = text
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('^'))
+    .join('\n');
+  return cleaned
+    .split(/^\s*---\s*$/m)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block, index) => {
+      const lines = block.split('\n');
+      const title = (lines[0] ?? '').trim();
+      const message = lines.slice(1).join('\n').trim();
+      return { id: `template-${index + 1}`, title, message };
+    })
+    .filter((t) => t.title.length > 0 && t.message.length > 0);
 }

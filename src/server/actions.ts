@@ -99,13 +99,20 @@ export async function menuMop(bot: BotSettings, request: MenuItemRequest): Promi
           (request.location === 'post'
             ? 'Agisce su tutti i commenti di questo post. '
             : 'Agisce sui commenti sotto questo commento. ') +
-          'Salta sempre i commenti distinguished e quelli già rimossi e lockati.',
+          'Salta sempre i commenti dei moderatori, quelli distinguished e quelli già rimossi e lockati.',
         acceptLabel: 'Esegui Mop',
         cancelLabel: 'Annulla',
         fields: [
           targetField(request.targetId),
-          { type: 'boolean', name: 'remove', label: 'Rimuovi commenti', defaultValue: bot.mopDefaultRemove },
-          { type: 'boolean', name: 'lock', label: 'Lock commenti', defaultValue: bot.mopDefaultLock },
+          {
+            type: 'boolean',
+            name: 'remove',
+            label: 'Rimuovi commenti',
+            helpText: '(in arrivo)',
+            defaultValue: false,
+            disabled: true,
+          },
+          { type: 'boolean', name: 'lock', label: 'Lock commenti', defaultValue: true },
           {
             type: 'number',
             name: 'maxComments',
@@ -662,21 +669,19 @@ export async function menuShadowLog(bot: BotSettings): Promise<UiResponse> {
 interface MopJobState {
   targetId: string;
   options: {
-    remove: boolean;
-    lock: boolean;
     skipDistinguished: boolean;
     skipAlreadyActioned: boolean;
     maxComments: number;
   };
   iteration: number;
-  totals: { removed: number; locked: number; skipped: number; errors: number };
+  totals: { locked: number; skipped: number; errors: number };
   requestedBy: string;
 }
 
 async function fetchMopCandidates(
   targetId: string,
   limit: number
-): Promise<{ candidates: MopCandidate[]; byId: Map<string, { remove: () => Promise<void>; lock: () => Promise<void> }> }> {
+): Promise<{ candidates: MopCandidate[]; byId: Map<string, { lock: () => Promise<void> }> }> {
   let postId: T3;
   let commentId: T1 | undefined;
   if (targetId.startsWith('t3_')) {
@@ -689,16 +694,16 @@ async function fetchMopCandidates(
   const comments = await reddit
     .getComments({ postId, commentId, limit, pageSize: 100, sort: 'new' })
     .all();
-  const byId = new Map<string, { remove: () => Promise<void>; lock: () => Promise<void> }>();
+  const byId = new Map<string, { lock: () => Promise<void> }>();
   const candidates = comments
     .filter((comment) => comment.id !== commentId)
     .map((comment) => {
       byId.set(comment.id, {
-        remove: () => comment.remove(),
         lock: () => comment.lock(),
       });
       return {
         id: comment.id,
+        author: comment.authorName,
         distinguished: comment.distinguishedBy !== undefined,
         removed: comment.removed,
         locked: comment.locked,
@@ -712,12 +717,8 @@ async function runMopBatchOnce(
 ): Promise<{ done: boolean; summary: string }> {
   const fetchLimit = Math.min(1000, state.options.maxComments * 2 + 50);
   const { candidates, byId } = await fetchMopCandidates(state.targetId, fetchLimit);
-  const selection = mopSelect(candidates, state.options);
+  const selection = mopSelect(candidates, { ...state.options, moderatorNames: await moderatorNames().catch(() => new Set<string>()) });
   const jobs: (() => Promise<void>)[] = [];
-  for (const id of selection.toRemove) {
-    const entry = byId.get(id);
-    if (entry) jobs.push(async () => { await entry.remove(); state.totals.removed++; });
-  }
   for (const id of selection.toLock) {
     const entry = byId.get(id);
     if (entry) jobs.push(async () => { await entry.lock(); state.totals.locked++; });
@@ -730,7 +731,7 @@ async function runMopBatchOnce(
   }
   const done = !selection.truncated;
   const summary =
-    `Mop ${state.targetId}: rimossi ${state.totals.removed}, lockati ${state.totals.locked}, ` +
+    `Mop ${state.targetId}: bloccati ${state.totals.locked}, ` +
     `saltati ${state.totals.skipped}, errori ${state.totals.errors}` +
     (done ? '.' : ' — continua a lotti via scheduler.');
   return { done, summary };
@@ -789,24 +790,23 @@ export async function formMop(bot: BotSettings, valuesInput: FormValues): Promis
   if (!boolValue(values, 'confirm', false)) return toast('Conferma mancante: nessuna azione.');
   const targetId = stringValue(values, 'targetId');
   if (!/^t[13]_/.test(targetId)) return toast('ID contenuto non valido.');
+  if (!boolValue(values, 'lock', true)) return toast('Attiva Lock commenti: la rimozione è in arrivo.');
   const options = {
-    remove: boolValue(values, 'remove', bot.mopDefaultRemove),
-    lock: boolValue(values, 'lock', bot.mopDefaultLock),
+    // Solo blocco commenti: niente rimozione, ban o pulizia utente.
     // Comportamento fisso: non disattivabile da impostazioni o form.
     skipDistinguished: true,
     skipAlreadyActioned: true,
     maxComments: Math.min(1000, numberValue(values, 'maxComments', bot.mopMaxComments)),
   };
-  if (!options.remove && !options.lock) return toast('Seleziona almeno rimozione o lock.');
 
   if (mode === 'shadow') {
     const { candidates } = await fetchMopCandidates(
       targetId,
       Math.min(1000, options.maxComments * 2 + 50)
     ).catch(() => ({ candidates: [] as MopCandidate[] }));
-    const selection = mopSelect(candidates, options);
+    const selection = mopSelect(candidates, { ...options, moderatorNames: await moderatorNames().catch(() => new Set<string>()) });
     const detail =
-      `Avrei rimosso ${selection.toRemove.length} e lockato ${selection.toLock.length} commenti ` +
+      `Avrei bloccato ${selection.toLock.length} commenti ` +
       `(saltati ${selection.skipped}${selection.truncated ? ', oltre il limite di lotto' : ''}) su ${targetId}.`;
     await recordShadow(bot, { module: 'manualActions', action: 'comment-mop', targetId, detail });
     return toast(`[Shadow] ${detail}`);
@@ -817,7 +817,7 @@ export async function formMop(bot: BotSettings, valuesInput: FormValues): Promis
     targetId,
     options,
     iteration: 0,
-    totals: { removed: 0, locked: 0, skipped: 0, errors: 0 },
+    totals: { locked: 0, skipped: 0, errors: 0 },
     requestedBy: user?.username ?? 'moderatore',
   };
   try {
