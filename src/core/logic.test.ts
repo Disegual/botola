@@ -651,6 +651,8 @@ test('rimozione con doppio motivo: titolo/corpo separati, nuovi default, guardia
   assert.equal(resolved.distinguishReasonComment, false);
   assert.equal(resolved.addModNote, true);
 
+  // Guardia applicata solo al submit: il form si apre anche su
+  // contenuti propri/di moderatori, poi il submit viene rifiutato.
   const mods = new Set(['mod1', 'disegual']);
   assert.equal(
     rapidRemovalBlockReason({ author: 'Disegual', currentUsername: 'disegual', moderatorNames: mods }),

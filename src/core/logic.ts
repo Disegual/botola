@@ -579,8 +579,9 @@ export function resolveRapidRemoverDefaults(input: {
 /**
  * Guardia contenuto proprio/di moderatore: la rimozione con doppio
  * motivo non agisce su contenuti di moderatori (incluso chi la sta
- * usando). Comportamento sicuro e esplicito: niente no-op silenzioso,
- * il chiamante mostra un toast chiaro e non esegue nessuna azione.
+ * usando). Il form si apre comunque dal menu; il chiamante applica
+ * questa guardia solo al submit, mostrando un toast chiaro e senza
+ * eseguire nessuna azione (in shadow registra il rifiuto).
  */
 export function rapidRemovalBlockReason(input: {
   author: string;

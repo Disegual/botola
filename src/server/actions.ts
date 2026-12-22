@@ -225,6 +225,32 @@ async function rapidRemovalBlocked(
   );
 }
 
+/**
+ * Rifiuto al submit su contenuto proprio/di moderatore. Il form si apre
+ * comunque dal menu (layout e riepilogo autore verificabili anche in
+ * shadow); qui non viene eseguita nessuna rimozione o altra azione.
+ * In shadow il rifiuto viene anche registrato nello shadow log.
+ */
+async function rapidBlockedSubmitResponse(
+  bot: BotSettings,
+  mode: ReturnType<typeof moduleMode>,
+  targetId: string,
+  author: string,
+  action: 'rapid-remover-blocked' | 'rapid-remover-edit-blocked'
+): Promise<UiResponse> {
+  if (mode === 'shadow') {
+    await recordShadow(bot, {
+      module: 'manualActions',
+      action,
+      targetId,
+      detail:
+        `Rifiuto al submit: ${targetId} è di u/${author} ` +
+        '(contenuto proprio o di un moderatore); nessuna azione.',
+    });
+  }
+  return toast(RAPID_BLOCKED_TOAST);
+}
+
 export async function menuRapidPreferences(
   bot: BotSettings
 ): Promise<UiResponse> {
@@ -527,12 +553,8 @@ export async function menuRapidRemover(
     preferences: prefs,
   });
 
-  // Guardia: niente azione su contenuti propri/di moderatori, con
-  // avviso esplicito (niente no-op silenzioso).
-  if (await rapidRemovalBlocked(target.author, username)) {
-    return toast(RAPID_BLOCKED_TOAST);
-  }
-
+  // Il form si apre anche su contenuti propri/di moderatori, riepilogo
+  // autore incluso: la guardia rifiuta solo al submit, senza azioni.
   // NIENTE rimozione all'apertura del form: il contenuto viene rimosso
   // solo al submit confermato (Live). Annullare lascia tutto intatto.
 
@@ -948,7 +970,13 @@ export async function formRapidRemover(
   const permalink = stringValue(values, 'permalink');
   const username = await currentUsername();
   if (await rapidRemovalBlocked(author, username)) {
-    return toast(RAPID_BLOCKED_TOAST);
+    return rapidBlockedSubmitResponse(
+      bot,
+      mode,
+      targetId,
+      author,
+      'rapid-remover-blocked'
+    );
   }
   const prefs = await loadRapidPreferences(username);
   const defaults = resolveRapidRemoverDefaults({
@@ -1189,7 +1217,13 @@ export async function formRapidRemoverEdit(
   }
   const username = await currentUsername();
   if (await rapidRemovalBlocked(author, username)) {
-    return toast(RAPID_BLOCKED_TOAST);
+    return rapidBlockedSubmitResponse(
+      bot,
+      mode,
+      targetId,
+      author,
+      'rapid-remover-edit-blocked'
+    );
   }
   const isPost = targetId.startsWith('t3_');
   // Override del form di modifica: priorità massima su preferenze/settings.
